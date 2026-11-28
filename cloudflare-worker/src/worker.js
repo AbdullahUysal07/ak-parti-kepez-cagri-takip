@@ -335,7 +335,17 @@ async function authUser(request, env) {
   if ((await passwordVersion(secret, u)) !== payload.pv) return null;
   return u;
 }
-const isAdminUser = u => !!u && ADMIN_USERNAMES.includes(u.username);
+const isAdminUser = u => !!u && (ADMIN_USERNAMES.includes(u.username) || u.integration === true);
+async function integrationAuth(request, env) {
+  const header = request.headers.get('Authorization') || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token || token.includes('.') || token.length < 24) return null;
+  const expected = await env.SUBSCRIPTIONS.get('__integration_token__');
+  if (!expected || expected.trim().length < 24) return null;
+  const a = await sha256Hex(token), b = await sha256Hex(expected.trim());
+  if (a !== b) return null;
+  return { username: 'ziyaret_sistemi', name: 'Ziyaret Sistemi', role: 'management', group: 'yurutme', allHoods: true, neighborhoods: [], integration: true };
+}
 
 // --------------------------- Üyeler ---------------------------------------
 // Üye satırı biçimi (yer tasarrufu için dizi): [id, ad soyad, telefon, adres, üyelik tarihi, referanslar(dizi)]
@@ -819,7 +829,14 @@ async function handle(request, env) {
     return json({ ok: true, token: await createToken(env, u), user: publicUser(u) });
   }
 
-  const user = await authUser(request, env);
+  // Yerel ziyaret yazılımı entegrasyonu: gizli anahtar KV'de (__integration_token__), yalnızca duyuru ekleme/silme yetkisi
+  const integ = await integrationAuth(request, env);
+  if (integ) {
+    const isAnnPost = path === '/announcements' && method === 'POST';
+    const isAnnDel = path.startsWith('/announcements/') && method === 'DELETE' && !path.endsWith('/read') && !path.endsWith('/like');
+    if (!isAnnPost && !isAnnDel) return json({ error: 'forbidden' }, 403);
+  }
+  const user = integ || await authUser(request, env);
   if (!user) return json({ error: 'unauthorized' }, 401);
   const admin = isAdminUser(user);
   const requireAdmin = () => admin ? null : json({ error: 'forbidden' }, 403);
