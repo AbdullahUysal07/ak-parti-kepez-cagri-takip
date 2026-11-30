@@ -487,21 +487,38 @@ async function checkMember(env, b) {
 }
 
 // Sandık kurulu için Kepez genelinde ad-soyadla üye arama (soyadı tam, ad başlangıcı yeterli)
+// Tüm soyadlarının sıralı listesi (yükleme sürümüne bağlı, bir kez oluşturulup saklanır)
+async function surnameDirectory(env, index) {
+  const key = `__members_surnames__:${index.version}`;
+  const cached = await getJson(env, key, null);
+  if (Array.isArray(cached)) return cached;
+  const set = new Set();
+  for (let i = 0; i < REF_SHARDS; i++) { const shard = await getJson(env, memberNameKey(index.version, i), {}); Object.keys(shard).forEach(k => set.add(k)); }
+  const list = [...set].sort();
+  await env.SUBSCRIPTIONS.put(key, JSON.stringify(list), { expirationTtl: 86400 * 60 });
+  return list;
+}
 async function findMembers(env, q) {
   const tokens = nameTokens(q);
   if (tokens.length < 2) return json({ error: 'name_surname_required' }, 400);
   const index = await getJson(env, K.memberIndex, null);
   if (!index || !index.nameIndex) return json({ ok: true, members: [] });
   const surname = tokens[tokens.length - 1];
-  const shard = await getJson(env, memberNameKey(index.version, refShard(surname)), {});
+  // Soyadı tam yazılmamış olabilir: soyadı dizininden bu harflerle başlayan soyadlarını bul (en fazla 8)
+  const dir = await surnameDirectory(env, index);
+  const surnames = dir.filter(k => k.startsWith(surname)).sort((a, b) => (a !== surname) - (b !== surname) || a.length - b.length).slice(0, 8);
+  const byShard = new Map();
+  for (const sn of surnames) { const sh = refShard(sn); if (!byShard.has(sh)) byShard.set(sh, []); byShard.get(sh).push(sn); }
+  const rows = [];
+  for (const [sh, list] of byShard) { const shard = await getJson(env, memberNameKey(index.version, sh), {}); for (const sn of list) for (const x of shard[sn] || []) rows.push(x); }
   const edits = await getJson(env, K.memberEdits, {});
   const first = tokens.slice(0, -1);
   const out = [];
-  for (const [hood, row] of shard[surname] || []) {
+  for (const [hood, row] of rows) {
     const m = rowToMember(row, hood);
     const e = edits[m.id] ? { ...m, ...edits[m.id] } : m;
     const rec = nameTokens(e.name), recFirst = rec.slice(0, -1);
-    if (rec[rec.length - 1] !== surname) continue;
+    if (!String(rec[rec.length - 1] || '').startsWith(surname)) continue;
     if (!first.every(t => recFirst.some(r => r.startsWith(t)))) continue;
     out.push({ id: m.id, name: e.name, neighborhood: e.neighborhood || hood, sandik: m.sandik || '', phone: cleanPhone(e.phone), hasPhone: !!cleanPhone(e.phone) });
     if (out.length >= 15) break;
@@ -955,6 +972,7 @@ async function handle(request, env) {
       removed += await deleteByPrefix(env, `__members__:${previous.version}:`);
       removed += await deleteByPrefix(env, `__members_ref__:${previous.version}:`);
       removed += await deleteByPrefix(env, `__members_name__:${previous.version}:`);
+      await env.SUBSCRIPTIONS.delete(`__members_surnames__:${previous.version}`);
       if (previous.bdIndex) removed += await deleteByPrefix(env, `__members_bd__:${previous.version}:`);
     }
     // Listeden çıkarılan üyelerin düzenleme kayıtlarını temizle
