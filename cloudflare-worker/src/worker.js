@@ -486,6 +486,29 @@ async function checkMember(env, b) {
   return json({ ok: true, result: 'uncertain', nameMatches: byName.length, phoneMatches: byPhone.length });
 }
 
+// Sandık kurulu için Kepez genelinde ad-soyadla üye arama (soyadı tam, ad başlangıcı yeterli; telefon maskeli)
+async function findMembers(env, q) {
+  const tokens = nameTokens(q);
+  if (tokens.length < 2) return json({ error: 'name_surname_required' }, 400);
+  const index = await getJson(env, K.memberIndex, null);
+  if (!index || !index.nameIndex) return json({ ok: true, members: [] });
+  const surname = tokens[tokens.length - 1];
+  const shard = await getJson(env, memberNameKey(index.version, refShard(surname)), {});
+  const edits = await getJson(env, K.memberEdits, {});
+  const first = tokens.slice(0, -1);
+  const out = [];
+  for (const [hood, row] of shard[surname] || []) {
+    const m = rowToMember(row, hood);
+    const e = edits[m.id] ? { ...m, ...edits[m.id] } : m;
+    const rec = nameTokens(e.name), recFirst = rec.slice(0, -1);
+    if (rec[rec.length - 1] !== surname) continue;
+    if (!first.every(t => recFirst.some(r => r.startsWith(t)))) continue;
+    out.push({ id: m.id, name: e.name, neighborhood: e.neighborhood || hood, sandik: m.sandik || '', phoneMasked: maskPhone(e.phone), hasPhone: !!cleanPhone(e.phone) });
+    if (out.length >= 15) break;
+  }
+  return json({ ok: true, members: out });
+}
+
 // --------------------------- Duyurular ------------------------------------
 function upsertPerson(list, user) {
   const next = (list || []).filter(item => item.username !== user.username);
@@ -872,6 +895,7 @@ async function handle(request, env) {
   // ---- Üyeler ----
   if (path === '/members' && method === 'GET') return membersResponse(env, user, url.searchParams.get('have') || '');
   if (path === '/members/check' && method === 'POST') return checkMember(env, await body());
+  if (path === '/members/find' && method === 'GET') return findMembers(env, url.searchParams.get('q') || '');
   if (path === '/members/mine' && method === 'GET') return json({ ok: true, members: await myMembers(env, user) });
   if (path.startsWith('/members/') && method === 'PUT') {
     const denied = requireAdmin(); if (denied) return denied;
@@ -996,10 +1020,10 @@ async function handle(request, env) {
       const notMember = [];
       for (const [r, v] of Object.entries(roles)) {
         const h = v.memberHood || hood;
-        if (!shardCache.has(h)) shardCache.set(h, new Map((await getJson(env, memberHoodKey(index.version, h), [])).map(x => [x[0], x[1]])));
+        if (!shardCache.has(h)) shardCache.set(h, new Map((await getJson(env, memberHoodKey(index.version, h), [])).map(x => [x[0], [x[1], x[2]]])));
         const official = v.memberId && shardCache.get(h).get(v.memberId);
         if (!official) notMember.push(r);
-        else v.name = clean(official, 120); // adı üye kaydındaki haliyle yaz
+        else { v.name = clean(official[0], 120); if (!v.phone && official[1]) v.phone = cleanPhone(official[1]); } // ad/telefon üye kaydından
       }
       if (notMember.length) return json({ error: 'not_member', roles: notMember }, 400);
     }

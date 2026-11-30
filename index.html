@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.11.30-3">
+  <meta name="app-version" content="2026.11.30-4">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -759,6 +759,8 @@
     .rt-role.k{background:#fef3c7;color:#92400e}
     .status-by{margin:2px 0 6px;color:#64748b}
     .bolge-req{border-left:4px solid #f59e0b}
+    .sc-sep{padding:6px 10px;font-size:.72rem;font-weight:800;letter-spacing:.04em;color:#64748b;background:#f8fafc;border-bottom:1px solid #f1f5f9;text-transform:uppercase}
+    .sc-none.muted{color:#64748b}
 </style>
 </head>
 <body class="locked">
@@ -1612,8 +1614,14 @@
         <div class="actions"><button type="submit">Kaydet</button><button type="button" class="secondary" data-sandik-close>Kapat</button></div></form>`;}
     function bindPersonSuggest(fs,pool,own,hood){const name=fs.querySelector('[name=name]'), phone=fs.querySelector('[name=phone]'), mid=fs.querySelector('[name=memberId]'), mh=fs.querySelector('[name=memberHood]'), box=fs.querySelector('.sc-suggest'); if(!name||name.dataset.bound)return; name.dataset.bound='1';
         const mark=()=>{const wrap=name.closest('.sc-name'); wrap.classList.toggle('picked',!!mid.value); wrap.classList.toggle('unpicked',!mid.value&&!!name.value.trim());}; mark();
-        name.addEventListener('input',()=>{mid.value=''; if(mh)mh.value=''; mark(); const q=norm(name.value); if(q.length<2){box.hidden=true; return;} const hits=pool.filter(m=>norm(m.name).includes(q)).sort((a,b)=>(own.has(b.id)-own.has(a.id))||((b.neighborhood===hood)-(a.neighborhood===hood))||a.name.localeCompare(b.name,'tr')).slice(0,8); box.innerHTML=hits.map(m=>`<button type="button" data-pick="${esc(m.id)}"><b>${esc(m.name)}</b><span>${own.has(m.id)?'Bu sandıkta • ':m.sandik?'Sandık '+esc(m.sandik)+' • ':''}${m.neighborhood!==hood?esc(hoodShort(m.neighborhood))+' • ':''}${m.phone?esc(fmtPhone(m.phone)):'Telefon yok'}</span></button>`).join('')||'<div class="sc-none">Üye listesinde bu isimle kimse yok. Sandık kuruluna yalnızca üyeler yazılabilir.</div>'; box.hidden=false;});
-        box.addEventListener('mousedown',e=>{const b=e.target.closest('[data-pick]'); if(!b)return; e.preventDefault(); const m=pool.find(z=>z.id===b.dataset.pick); if(!m)return; name.value=m.name; mid.value=m.id; if(mh)mh.value=m.neighborhood; phone.value=m.phone?fmtPhone(m.phone):''; box.hidden=true; mark();});
+        let remote=[], seq=0, timer=null;
+        const row=(m,remoteHit)=>`<button type="button" data-pick="${esc(m.id)}"${remoteHit?' data-remote="1"':''}><b>${esc(m.name)}</b><span>${own.has(m.id)?'Bu sandıkta • ':m.sandik?'Sandık '+esc(m.sandik)+' • ':''}${m.neighborhood!==hood?esc(hoodShort(m.neighborhood))+' • ':''}${remoteHit?(m.phoneMasked?esc(m.phoneMasked):'Telefon yok'):(m.phone?esc(fmtPhone(m.phone)):'Telefon yok')}</span></button>`;
+        const draw=(loading)=>{const q=norm(name.value); if(q.length<2){box.hidden=true; return;} const hits=pool.filter(m=>norm(m.name).includes(q)).sort((a,b)=>(own.has(b.id)-own.has(a.id))||((b.neighborhood===hood)-(a.neighborhood===hood))||a.name.localeCompare(b.name,'tr')).slice(0,8); const ids=new Set(hits.map(m=>m.id)); const extra=remote.filter(m=>!ids.has(m.id)).slice(0,8);
+          const words=String(name.value).trim().split(/\s+/).length;
+          box.innerHTML=hits.map(m=>row(m,false)).join('')+(extra.length?`<div class="sc-sep">Kepez genelinde</div>${extra.map(m=>row(m,true)).join('')}`:'')+(loading?'<div class="sc-none muted">Kepez genelinde aranıyor…</div>':(!hits.length&&!extra.length?`<div class="sc-none">${words<2?'Diğer mahallelerdeki üyeler için ad ve soyadı birlikte yazın.':'Kepez üye listesinde bu isimle kimse bulunamadı. Soyadını tam yazdığınızdan emin olun; sandık kuruluna yalnızca üyeler yazılabilir.'}</div>`:(words<2?'<div class="sc-none muted">Başka mahalleden biri mi? Ad ve soyadı birlikte yazın.</div>':''))); box.hidden=false;};
+        name.addEventListener('input',()=>{mid.value=''; if(mh)mh.value=''; mark(); remote=[]; clearTimeout(timer); const words=String(name.value).trim().split(/\s+/).filter(Boolean); const needRemote=words.length>=2&&words[words.length-1].length>=2; draw(needRemote);
+          if(needRemote){const my=++seq; timer=setTimeout(async()=>{try{const d=await api('/members/find?q='+encodeURIComponent(name.value.trim())); if(my!==seq)return; remote=(d.members||[]).filter(m=>isKepezNeighborhood(m.neighborhood));}catch(e){remote=[];} if(my===seq)draw(false);},350);}});
+        box.addEventListener('mousedown',e=>{const b=e.target.closest('[data-pick]'); if(!b)return; e.preventDefault(); const m=pool.find(z=>z.id===b.dataset.pick)||remote.find(z=>z.id===b.dataset.pick); if(!m)return; name.value=m.name; mid.value=m.id; if(mh)mh.value=m.neighborhood; if(b.dataset.remote){phone.value=''; phone.placeholder=m.hasPhone?'Kayıttaki telefon otomatik eklenecek':'Telefon (kayıtta yok)';} else phone.value=m.phone?fmtPhone(m.phone):''; box.hidden=true; mark();});
         name.addEventListener('blur',()=>setTimeout(()=>{box.hidden=true;},150));}
     function personRow(p,extra=''){p=p||{}; return `<div class="sc-person"><div class="sc-name"><input name="name" value="${esc(p.name||'')}" placeholder="Ad soyad" autocomplete="off"><input type="hidden" name="memberId" value="${esc(p.memberId||'')}"><input type="hidden" name="memberHood" value="${esc(p.memberHood||'')}"><div class="sc-suggest" hidden></div></div><input name="phone" value="${esc(p.phone?fmtPhone(p.phone):'')}" placeholder="Telefon" inputmode="tel" autocomplete="off">${extra}</div>`;}
     function readPerson(el){const n=el.querySelector('[name=name]').value.trim(), ph=el.querySelector('[name=phone]').value.trim(); const mh=el.querySelector('[name=memberHood]'); return n||ph?{name:n,phone:ph,memberId:el.querySelector('[name=memberId]').value,memberHood:mh?mh.value:''}:null;}
