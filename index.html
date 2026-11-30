@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.11.28-2">
+  <meta name="app-version" content="2026.11.30-1">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -808,7 +808,7 @@
     </section>
     <div id="notice" class="notice"></div>
     <main class="wrap">
-      <section class="panel panel-list"><div class="panel-head"><h2 class="panel-title">Üyeler</h2><span id="countText" class="small"></span></div><div id="memberList" class="list"></div></section>
+      <section class="panel panel-list"><div class="panel-head"><h2 class="panel-title">Üyeler</h2><span class="panel-head-r"><span id="countText" class="small"></span><button type="button" id="printListBtn" class="print-btn" hidden title="Listeyi yazdır (A4)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg><span>Yazdır</span></button></span></div><div id="memberList" class="list"></div></section>
       <section class="panel"><div id="detail" class="detail"></div></section>
       <section class="panel panel-logs"><div class="panel-head"><h2 class="panel-title">Arama Logları</h2><span id="logCount" class="small"></span></div><div id="logs" class="logs"></div></section>
     </main>
@@ -951,6 +951,37 @@
     function neighborhoods(){const all=Array.from(new Set(state.members.map(m=>m.neighborhood||'Mahalle Yok'))).filter(isKepezNeighborhood).filter(canSeeNeighborhood).sort((a,b)=>a.localeCompare(b,'tr')); return isManagement()?['all',...all]:all;}
     function fillNeighborhoods(){const items=neighborhoods(); $('neighborhoodSelect').innerHTML=items.map(n=>`<option value="${esc(n)}">${n==='all'?'Tüm mahalleler':esc(n)}</option>`).join(''); if(!items.includes(state.neighborhood)) state.neighborhood=items[0]||'all'; $('neighborhoodSelect').value=state.neighborhood;}
     function memberText(m){return norm([m.name,m.phone,m.neighborhood,m.address,m.sandik?'sandık '+m.sandik+' '+m.sandik:''].join(' '));}
+    // ---------------- A4 üye listesi yazdırma (seçili mahalle / arama / durum süzgecine göre)
+    function printableList(){if(state.memberTab==='mine')return {list:mineList(),title:'Üyelerim'}; const hood=state.neighborhood&&state.neighborhood!=='all'?state.neighborhood:''; return {list:filtered(),title:hood?`${hoodTitle(hood)} Mahallesi Üye Listesi`:'Üye Listesi'};}
+    function shortAddr(a,hood){let t=String(a||'').replace(/\s+/g,' ').trim().replace(/^ANTALYA\s+KEPEZ\s+/i,''); if(hood){const h=hood.replace(/\s*MAH\.?$/i,''); t=t.replace(new RegExp('^'+h.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s+MAH\\.?\\s*','i'),'');} return t;}
+    function printMembers(){const {list,title}=printableList(); if(!list.length){toast('Yazdırılacak üye yok.'); return;}
+      if(list.length>1500&&!confirm(`${list.length.toLocaleString('tr-TR')} üye yazdırılacak (yaklaşık ${Math.ceil(list.length/32)} sayfa). Bir mahalle seçerek daraltabilirsiniz. Devam edilsin mi?`))return;
+      const one=state.neighborhood&&state.neighborhood!=='all'; const rows=[...list].sort((a,b)=>(Number(a.sandik)||1e9)-(Number(b.sandik)||1e9)||(one?0:a.neighborhood.localeCompare(b.neighborhood,'tr'))||a.name.localeCompare(b.name,'tr'));
+      const filt=[state.query?`Arama: "${state.query}"`:'',state.status&&state.status!=='all'?`Durum: ${statusLabels[state.status]||state.status}`:''].filter(Boolean).join(' • ');
+      let prev=null; const body=rows.map((m,i)=>{const br=prev!==null&&prev!==(m.sandik||''); prev=m.sandik||''; return `<tr class="${br?'brk':''}"><td class="n">${i+1}</td><td class="ad">${esc(m.name)}</td><td class="tel">${m.phone?esc(fmtPhone(m.phone)):''}</td><td class="snd">${esc(m.sandik||'')}</td>${one?'':`<td class="mh">${esc(hoodShort(m.neighborhood))}</td>`}<td class="adr">${esc(shortAddr(m.address,one?m.neighborhood:''))}</td></tr>`;}).join('');
+      const now=new Date().toLocaleString('tr-TR',{dateStyle:'long',timeStyle:'short'});
+      const html=`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+        @page{size:A4 portrait;margin:11mm 9mm 13mm 9mm;@bottom-center{content:"Sayfa " counter(page) " / " counter(pages);font:8pt Arial;color:#555}}
+        *{box-sizing:border-box}body{font:9pt Arial,Helvetica,sans-serif;color:#000;margin:0}
+        .hd{display:flex;align-items:center;gap:10px;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:6px}.hd img{height:38px}.hd h1{font-size:13pt;margin:0}.hd .s{font-size:8.5pt;color:#333}
+        table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}tr{page-break-inside:avoid;break-inside:avoid}
+        th{background:#e5e7eb;font-size:8.5pt;text-align:left;border:1px solid #555;padding:3px 4px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+        td{border:1px solid #888;padding:3px 4px;vertical-align:top;word-wrap:break-word}
+        tr.brk td{border-top:2px solid #000}
+        .n{width:5%;text-align:right}.ad{width:25%;font-weight:bold}.tel{width:17%;white-space:nowrap}.snd{width:7%;text-align:center;font-weight:bold}.mh{width:13%}
+        .adr{font-size:8.5pt}
+        @media screen{body{padding:14px;max-width:210mm;margin:auto}}
+        .panel-head-r{display:inline-flex;align-items:center;gap:8px}
+    .print-btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border-radius:9px;background:#eff6ff!important;color:#0b4ea2!important;border:1px solid #bfdbfe;box-shadow:none!important;font-weight:700;font-size:.82rem}
+    .print-btn svg{width:16px;height:16px}
+    .print-btn[hidden]{display:none}
+  </style></head><body><div class="hd"><img src="${new URL('assets/logo.png',location.href).href}" alt=""><div><h1>AK Parti Kepez İlçe Başkanlığı — ${esc(title)}</h1><div class="s">${rows.length.toLocaleString('tr-TR')} üye • Sandık numarasına göre sıralı${filt?' • '+esc(filt):''} • ${esc(now)}</div></div></div>
+        <table><thead><tr><th class="n">#</th><th class="ad">Ad Soyad</th><th class="tel">Telefon</th><th class="snd">Sandık</th>${one?'':'<th class="mh">Mahalle</th>'}<th class="adr">Adres</th></tr></thead><tbody>${body}</tbody></table></body></html>`;
+      const old=document.getElementById('printFrame'); if(old)old.remove(); const fr=document.createElement('iframe'); fr.id='printFrame'; fr.setAttribute('aria-hidden','true'); fr.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'; document.body.appendChild(fr);
+      const d=fr.contentWindow.document; d.open(); d.write(html); d.close();
+      const go=()=>{try{fr.contentWindow.focus(); fr.contentWindow.print();}catch(e){const w=window.open('','_blank'); if(w){w.document.write(html); w.document.close(); setTimeout(()=>w.print(),400);}}};
+      const img=d.querySelector('img'); if(img&&!img.complete){img.onload=img.onerror=()=>setTimeout(go,100);} else setTimeout(go,150);}
+    $('printListBtn').onclick=printMembers;
     function filtered(){const q=norm(state.query); return state.members.filter(m=>{const hasPhone=!!String(m.phone||'').trim(); const n=state.neighborhood==='all'||m.neighborhood===state.neighborhood; const s=state.status==='all'||statusFor(m.id)===state.status; const t=!q||memberText(m).includes(q); return hasPhone&&isKepezNeighborhood(m.neighborhood)&&n&&s&&t;});}
     function mineList(){const q=norm(state.query); return state.mine.filter(m=>(!q||memberText(m).includes(q))&&(state.status==='all'||statusFor(m.id)===state.status));}
     function analysisList(){const q=norm(state.query); return state.members.filter(m=>{const hasPhone=!!String(m.phone||'').trim(); const s=state.status==='all'||statusFor(m.id)===state.status; const t=!q||memberText(m).includes(q); return isKepezNeighborhood(m.neighborhood)&&hasPhone&&s&&t;});}
@@ -1000,6 +1031,7 @@
     function render(){
       if(!state.user)return;
       document.body.classList.toggle('hide-toolbar',!(state.mode==='auto'||(state.mode==='list'&&(state.memberTab==='members'||state.memberTab==='mine'))));
+      $('printListBtn').hidden=!(state.mode==='list'&&(state.memberTab==='members'||state.memberTab==='mine'));
       // Excel yükleme ekranındayken arka plan yenilemeleri seçilen dosyayı/ilerlemeyi silmesin
       if(state.mode==='admin'&&state.adminTab==='yukle'&&$('importFile'))return;
       renderNotice();
