@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.11.30-5">
+  <meta name="app-version" content="2026.11.30-6">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -1618,7 +1618,7 @@
         const row=(m,remoteHit)=>`<button type="button" data-pick="${esc(m.id)}"${remoteHit?' data-remote="1"':''}><b>${esc(m.name)}</b><span>${own.has(m.id)?'Bu sandıkta • ':m.sandik?'Sandık '+esc(m.sandik)+' • ':''}${m.neighborhood!==hood?esc(hoodShort(m.neighborhood))+' • ':''}${m.phone?esc(fmtPhone(m.phone)):'Telefon yok'}</span></button>`;
         const draw=(loading)=>{const q=norm(name.value); if(q.length<2){box.hidden=true; return;} const hits=pool.filter(m=>norm(m.name).includes(q)).sort((a,b)=>(own.has(b.id)-own.has(a.id))||((b.neighborhood===hood)-(a.neighborhood===hood))||a.name.localeCompare(b.name,'tr')).slice(0,8); const ids=new Set(hits.map(m=>m.id)); const extra=remote.filter(m=>!ids.has(m.id)).slice(0,8);
           const words=String(name.value).trim().split(/\s+/).length;
-          box.innerHTML=hits.map(m=>row(m,false)).join('')+(extra.length?`<div class="sc-sep">Kepez genelinde</div>${extra.map(m=>row(m,true)).join('')}`:'')+(loading?'<div class="sc-none muted">Kepez genelinde aranıyor…</div>':(!hits.length&&!extra.length?`<div class="sc-none">${words<2?'Diğer mahallelerdeki üyeler için ad ve soyadı birlikte yazın.':'Kepez üye listesinde bu isimle kimse bulunamadı. Soyadını tam yazdığınızdan emin olun; sandık kuruluna yalnızca üyeler yazılabilir.'}</div>`:(words<2?'<div class="sc-none muted">Başka mahalleden biri mi? Ad ve soyadı birlikte yazın.</div>':''))); box.hidden=false;};
+          box.innerHTML=hits.map(m=>row(m,false)).join('')+(extra.length?`<div class="sc-sep">Kepez genelinde</div>${extra.map(m=>row(m,true)).join('')}`:'')+(loading?'<div class="sc-none muted">Kepez genelinde aranıyor…</div>':(!hits.length&&!extra.length?`<div class="sc-none">${words<2?'Diğer mahallelerdeki üyeler için ad ve soyadı birlikte yazın.':'Kepez üye listesinde bu isimle kimse bulunamadı. Ad ve soyadın ilk harflerini kontrol edin; sandık kuruluna yalnızca üyeler yazılabilir.'}</div>`:(words<2?'<div class="sc-none muted">Başka mahalleden biri mi? Ad ve soyadı birlikte yazın.</div>':''))); box.hidden=false;};
         name.addEventListener('input',()=>{mid.value=''; if(mh)mh.value=''; mark(); remote=[]; clearTimeout(timer); const words=String(name.value).trim().split(/\s+/).filter(Boolean); const needRemote=words.length>=2&&words[words.length-1].length>=2; draw(needRemote);
           if(needRemote){const my=++seq; timer=setTimeout(async()=>{try{const d=await api('/members/find?q='+encodeURIComponent(name.value.trim())); if(my!==seq)return; remote=(d.members||[]).filter(m=>isKepezNeighborhood(m.neighborhood));}catch(e){remote=[];} if(my===seq)draw(false);},350);}});
         box.addEventListener('mousedown',e=>{const b=e.target.closest('[data-pick]'); if(!b)return; e.preventDefault(); const m=pool.find(z=>z.id===b.dataset.pick)||remote.find(z=>z.id===b.dataset.pick); if(!m)return; name.value=m.name; mid.value=m.id; if(mh)mh.value=m.neighborhood; phone.value=m.phone?fmtPhone(m.phone):''; box.hidden=true; mark();});
