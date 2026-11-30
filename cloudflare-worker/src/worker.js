@@ -553,6 +553,18 @@ async function pushToUsers(env, usernames, payload) {
   });
   return { sent, devices };
 }
+// Bölge koordinatörü kapsamı: teşkilat listesinde bölge koordinatörü olduğu bölgelerin mahalleleri
+async function koordHoods(env, username) {
+  const org = await getJson(env, K.org, null);
+  const set = new Set();
+  for (const b of (org && org.bolgeler) || []) if (b.bolgeKoordUsername === username) (b.hoods || []).forEach(h => set.add(h));
+  return set;
+}
+async function koordsForHood(env, hood) {
+  const org = await getJson(env, K.org, null);
+  return ((org && org.bolgeler) || []).filter(b => (b.hoods || []).includes(hood) && b.bolgeKoordUsername).map(b => b.bolgeKoordUsername);
+}
+const reqHood = r => (r.visit && r.visit.neighborhood) || r.neighborhood || '';
 const shortText = (t, n = 140) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
 // Türkiye saatine göre bugünün "AA-GG" değeri
@@ -1098,7 +1110,10 @@ async function handle(request, env) {
   // ---- Talep ve öneriler ----
   if (path === '/requests' && method === 'GET') {
     const requests = await getJson(env, K.requests, []);
-    return json({ ok: true, requests: admin ? requests : requests.filter(r => r.username === user.username) });
+    if (admin) return json({ ok: true, requests, scope: 'all' });
+    const hoods = await koordHoods(env, user.username);
+    const list = requests.filter(r => r.username === user.username || (hoods.size && hoods.has(reqHood(r))));
+    return json({ ok: true, requests: list, scope: hoods.size ? 'bolge' : 'own', scopeHoods: [...hoods] });
   }
   if (path === '/requests' && method === 'POST') {
     const b = await body();
@@ -1132,7 +1147,8 @@ async function handle(request, env) {
     requests.unshift(item);
     await putJson(env, K.requests, requests.slice(0, 2000));
     const isVisit = item.category === 'Mahalle Ziyareti';
-    const notifyAdmins = ADMIN_USERNAMES.filter(u => u !== user.username);
+    const koords = await koordsForHood(env, reqHood(item));
+    const notifyAdmins = [...new Set([...ADMIN_USERNAMES, ...koords])].filter(u => u !== user.username);
     let notified = 0;
     if (notifyAdmins.length) {
       try {
@@ -1149,18 +1165,19 @@ async function handle(request, env) {
     const [rid, nStr] = decodeURIComponent(path.slice('/requests/img/'.length)).split('/');
     const requests = await getJson(env, K.requests, []);
     const r = requests.find(x => x.id === rid);
-    if (!r || !(admin || r.username === user.username)) return json({ error: 'not_found' }, 404);
+    if (!r || !(admin || r.username === user.username || (await koordHoods(env, user.username)).has(reqHood(r)))) return json({ error: 'not_found' }, 404);
     if (!env.VISIT_IMAGES) return json({ error: 'image_storage_missing' }, 503);
     const got = await env.VISIT_IMAGES.getWithMetadata(`img:${rid}:${Number(nStr) || 0}`, 'arrayBuffer');
     if (!got || !got.value) return json({ error: 'not_found' }, 404);
     return new Response(got.value, { headers: { 'Content-Type': (got.metadata && got.metadata.type) || 'image/jpeg', 'Cache-Control': 'private, max-age=86400', ...corsHeaders() } });
   }
   if (path.startsWith('/requests/') && (method === 'PUT' || method === 'DELETE')) {
-    const denied = requireAdmin(); if (denied) return denied;
     const id = decodeURIComponent(path.slice('/requests/'.length));
     const requests = await getJson(env, K.requests, []);
     const i = requests.findIndex(r => r.id === id);
     if (i === -1) return json({ error: 'not_found' }, 404);
+    // Silme yalnızca yönetici; yanıt/durum yönetici veya talebin bölgesindeki bölge koordinatörü
+    if (!admin && (method === 'DELETE' || !(await koordHoods(env, user.username)).has(reqHood(requests[i])))) return json({ error: 'forbidden' }, 403);
     if (method === 'DELETE') {
       const [removed] = requests.splice(i, 1);
       if (env.VISIT_IMAGES && removed.images) await Promise.all(removed.images.map(im => env.VISIT_IMAGES.delete(`img:${removed.id}:${im.n}`)));
@@ -1169,7 +1186,14 @@ async function handle(request, env) {
       const r = requests[i];
       const prevStatus = r.status, prevReply = r.reply || '';
       if (['new', 'reviewed', 'done'].includes(b.status)) r.status = b.status;
-      if ('reply' in b) { r.reply = clean(b.reply, 2000); if (r.reply !== prevReply) { r.repliedAt = new Date().toISOString(); r.repliedBy = user.name; } }
+      if ('reply' in b) {
+        const txt = clean(b.reply, 2000);
+        if (txt && txt !== prevReply) {
+          r.reply = txt; r.repliedAt = new Date().toISOString(); r.repliedBy = user.name; r.repliedByUser = user.username; r.repliedRole = admin ? 'İlçe Yönetimi' : 'Bölge Koordinatörü';
+          r.replies = [...(r.replies || (prevReply ? [{ text: prevReply, by: r.repliedBy || '', at: r.repliedAt || '' }] : [])), { text: txt, by: user.name, byUser: user.username, role: r.repliedRole, at: r.repliedAt }].slice(-20);
+        }
+      }
+      if (b.status && b.status !== prevStatus) { r.statusBy = user.name; r.statusAt = new Date().toISOString(); }
       r.updatedAt = new Date().toISOString();
       await putJson(env, K.requests, requests);
       // Talep sahibine bildirim: yanıt yazıldığında veya durum değiştiğinde
@@ -1178,6 +1202,8 @@ async function handle(request, env) {
       let notified = null;
       if ((replied || statusChanged) && r.username && r.username !== user.username) {
         const label = { reviewed: 'İnceleniyor', done: 'Tamamlandı' }[r.status] || '';
+        // Koordinatör yanıtladıysa yöneticiler de bilsin (kimin yanıtladığıyla)
+        if (replied && !admin) { try { await pushToUsers(env, ADMIN_USERNAMES, { title: `${r.category || 'Talep'} yanıtlandı: ${r.name}`, body: `${user.name} (Bölge Koordinatörü): ${shortText(r.reply)}`, url: './?ac=talepler' }); } catch (e) {} }
         try {
           notified = await pushToUsers(env, [r.username], {
             title: replied ? `${r.category || 'Talep'} yanıtlandı` : `${r.category || 'Talep'} durumu: ${label}`,
