@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.11.30-1">
+  <meta name="app-version" content="2026.11.30-2">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -748,7 +748,11 @@
     .nudge-admin>div:first-child{display:flex;flex-direction:column}
     .nudge-btns{display:flex;gap:8px;flex-wrap:wrap}
     .nudge-btns select,.nudge-btns button{min-height:38px}
-  </style>
+      .panel-head-r{display:inline-flex;align-items:center;gap:8px}
+    .panel-head .print-btn{display:inline-flex;align-items:center;gap:4px;min-height:0!important;height:26px;width:auto!important;padding:0 8px!important;margin:0;border-radius:7px!important;background:transparent!important;color:#64748b!important;border:1px solid #e2e8f0!important;box-shadow:none!important;font-weight:600!important;font-size:.75rem!important;line-height:1;flex:0 0 auto}
+    .panel-head .print-btn:hover{color:#0b4ea2!important;border-color:#bfdbfe!important;background:#f8fbff!important}
+    .panel-head .print-btn svg{width:13px;height:13px}
+</style>
 </head>
 <body class="locked">
   <div id="login" class="login">
@@ -971,10 +975,7 @@
         .n{width:5%;text-align:right}.ad{width:25%;font-weight:bold}.tel{width:17%;white-space:nowrap}.snd{width:7%;text-align:center;font-weight:bold}.mh{width:13%}
         .adr{font-size:8.5pt}
         @media screen{body{padding:14px;max-width:210mm;margin:auto}}
-        .panel-head-r{display:inline-flex;align-items:center;gap:8px}
-    .print-btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border-radius:9px;background:#eff6ff!important;color:#0b4ea2!important;border:1px solid #bfdbfe;box-shadow:none!important;font-weight:700;font-size:.82rem}
-    .print-btn svg{width:16px;height:16px}
-    .print-btn[hidden]{display:none}
+        .print-btn[hidden]{display:none}
   </style></head><body><div class="hd"><img src="${new URL('assets/logo.png',location.href).href}" alt=""><div><h1>AK Parti Kepez İlçe Başkanlığı — ${esc(title)}</h1><div class="s">${rows.length.toLocaleString('tr-TR')} üye • Sandık numarasına göre sıralı${filt?' • '+esc(filt):''} • ${esc(now)}</div></div></div>
         <table><thead><tr><th class="n">#</th><th class="ad">Ad Soyad</th><th class="tel">Telefon</th><th class="snd">Sandık</th>${one?'':'<th class="mh">Mahalle</th>'}<th class="adr">Adres</th></tr></thead><tbody>${body}</tbody></table></body></html>`;
       const old=document.getElementById('printFrame'); if(old)old.remove(); const fr=document.createElement('iframe'); fr.id='printFrame'; fr.setAttribute('aria-hidden','true'); fr.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'; document.body.appendChild(fr);
