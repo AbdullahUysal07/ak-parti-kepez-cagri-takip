@@ -486,7 +486,7 @@ async function checkMember(env, b) {
   return json({ ok: true, result: 'uncertain', nameMatches: byName.length, phoneMatches: byPhone.length });
 }
 
-// Sandık kurulu için Kepez genelinde ad-soyadla üye arama (soyadı tam, ad başlangıcı yeterli; telefon maskeli)
+// Sandık kurulu için Kepez genelinde ad-soyadla üye arama (soyadı tam, ad başlangıcı yeterli)
 async function findMembers(env, q) {
   const tokens = nameTokens(q);
   if (tokens.length < 2) return json({ error: 'name_surname_required' }, 400);
@@ -503,7 +503,7 @@ async function findMembers(env, q) {
     const rec = nameTokens(e.name), recFirst = rec.slice(0, -1);
     if (rec[rec.length - 1] !== surname) continue;
     if (!first.every(t => recFirst.some(r => r.startsWith(t)))) continue;
-    out.push({ id: m.id, name: e.name, neighborhood: e.neighborhood || hood, sandik: m.sandik || '', phoneMasked: maskPhone(e.phone), hasPhone: !!cleanPhone(e.phone) });
+    out.push({ id: m.id, name: e.name, neighborhood: e.neighborhood || hood, sandik: m.sandik || '', phone: cleanPhone(e.phone), hasPhone: !!cleanPhone(e.phone) });
     if (out.length >= 15) break;
   }
   return json({ ok: true, members: out });
