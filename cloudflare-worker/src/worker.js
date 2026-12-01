@@ -626,6 +626,41 @@ function publicReq(r, me) {
   const { likes, likeNotified, ...rest } = r;
   return { ...rest, likedByMe: likes.some(l => l.u === me), likeRoles: [...new Set(likes.map(l => l.role))] };
 }
+// Paylaşılan video parçaları: KV değer sınırı nedeniyle 8 MB'lık parçalar; oynatıcı için Range desteği
+const STORY_LIST = '__stories__';
+const STORY_CHUNK = 8 * 1024 * 1024;
+const STORY_TTL = 24 * 3600;
+async function storyVideoResponse(env, meta, range, head) {
+  const size = meta.size;
+  let start = 0, end = size - 1, partial = false;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(range || '').trim());
+  if (m && (m[1] || m[2])) {
+    if (m[1]) { start = +m[1]; if (m[2]) end = Math.min(+m[2], size - 1); }
+    else { start = Math.max(0, size - +m[2]); }
+    if (start > end || start >= size) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, ...corsHeaders() } });
+    partial = true;
+  }
+  const headers = { 'Content-Type': meta.type || 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1), 'Cache-Control': 'private, max-age=3600', ...corsHeaders() };
+  if (partial) headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+  if (head) return new Response(null, { status: partial ? 206 : 200, headers });
+  const first = Math.floor(start / STORY_CHUNK), last = Math.floor(end / STORY_CHUNK);
+  const { readable, writable } = new TransformStream();
+  (async () => {
+    const w = writable.getWriter();
+    try {
+      for (let c = first; c <= last; c++) {
+        const buf = await env.SUBSCRIPTIONS.get(`__story_chunk__:${meta.id}:${c}`, 'arrayBuffer');
+        if (!buf) break;
+        const off = c * STORY_CHUNK;
+        const a = Math.max(0, start - off), b = Math.min(buf.byteLength, end - off + 1);
+        await w.write(new Uint8Array(buf, a, b - a));
+      }
+    } catch (e) {}
+    try { await w.close(); } catch (e) {}
+  })();
+  return new Response(readable, { status: partial ? 206 : 200, headers });
+}
+async function liveStories(env) { return (await getJson(env, STORY_LIST, [])).filter(x => Date.parse(x.expiresAt) > Date.now()); }
 const reqHood = r => (r.visit && r.visit.neighborhood) || r.neighborhood || '';
 const shortText = (t, n = 140) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
@@ -975,6 +1010,19 @@ async function handle(request, env) {
     return json({ ok: true, token: await createToken(env, u), user: publicUser(u) });
   }
 
+  // ---- Paylaşılan videolar (24 saat): oynatıcı Authorization gönderemediği için gizli anahtarlı adres ----
+  if ((path.startsWith('/stories/v/') || path.startsWith('/stories/p/')) && (method === 'GET' || method === 'HEAD')) {
+    const id = path.split('/')[3];
+    const meta = (await getJson(env, STORY_LIST, [])).find(x => x.id === id);
+    if (!meta || meta.k !== url.searchParams.get('k') || Date.parse(meta.expiresAt) < Date.now()) return new Response('not found', { status: 404, headers: corsHeaders() });
+    if (path.startsWith('/stories/p/')) {
+      const p = await env.SUBSCRIPTIONS.get(`__story_poster__:${id}`, 'arrayBuffer');
+      if (!p) return new Response('not found', { status: 404, headers: corsHeaders() });
+      return new Response(p, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400', ...corsHeaders() } });
+    }
+    return storyVideoResponse(env, meta, request.headers.get('Range'), method === 'HEAD');
+  }
+
   // Yerel ziyaret yazılımı entegrasyonu: gizli anahtar KV'de (__integration_token__), yalnızca duyuru ekleme/silme yetkisi
   const integ = await integrationAuth(request, env);
   if (integ) {
@@ -987,6 +1035,60 @@ async function handle(request, env) {
   const admin = isAdminUser(user);
   const requireAdmin = () => admin ? null : json({ error: 'forbidden' }, 403);
 
+  if (path === '/stories' && method === 'GET') {
+    const base = url.origin;
+    const list = (await liveStories(env)).filter(x => x.complete).map(x => ({ id: x.id, title: x.title, by: x.by, createdAt: x.createdAt, expiresAt: x.expiresAt, type: x.type, size: x.size, src: `${base}/stories/v/${x.id}?k=${x.k}`, poster: x.poster ? `${base}/stories/p/${x.id}?k=${x.k}` : '' }));
+    return json({ ok: true, stories: list });
+  }
+  if (path === '/stories' && method === 'POST') {
+    const denied = requireAdmin(); if (denied) return denied;
+    const b = await body();
+    const size = Number(b.size) || 0;
+    if (!size || size > 95 * 1024 * 1024) return json({ error: 'bad_size' }, 400);
+    const id = bytesToHex(crypto.getRandomValues(new Uint8Array(8)));
+    const meta = { id, k: bytesToHex(crypto.getRandomValues(new Uint8Array(16))), title: clean(b.title, 120) || 'Video', type: /^video\/(mp4|webm)$/.test(b.type) ? b.type : 'video/mp4', size, chunks: Math.ceil(size / STORY_CHUNK), by: user.name, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + STORY_TTL * 1000).toISOString(), complete: false, poster: false };
+    if (b.poster) { const mm = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.poster)); if (mm) { const bytes = base64UrlToBytes(mm[1].replace(/=+$/, '')); if (bytes.length < 600 * 1024) { await env.SUBSCRIPTIONS.put(`__story_poster__:${id}`, bytes, { expirationTtl: STORY_TTL + 3600 }); meta.poster = true; } } }
+    const list = await liveStories(env); list.push(meta);
+    await putJson(env, STORY_LIST, list);
+    return json({ ok: true, id, chunk: STORY_CHUNK, chunks: meta.chunks });
+  }
+  {
+    const m = /^\/stories\/([0-9a-f]+)\/chunk\/(\d+)$/.exec(path);
+    if (m && method === 'PUT') {
+      const denied = requireAdmin(); if (denied) return denied;
+      const meta = (await liveStories(env)).find(x => x.id === m[1]);
+      if (!meta || meta.complete) return json({ error: 'not_found' }, 404);
+      const n = +m[2]; if (n >= meta.chunks) return json({ error: 'bad_chunk' }, 400);
+      const buf = await request.arrayBuffer();
+      const want = n === meta.chunks - 1 ? meta.size - n * STORY_CHUNK : STORY_CHUNK;
+      if (buf.byteLength !== want) return json({ error: 'bad_chunk_size', want, got: buf.byteLength }, 400);
+      await env.SUBSCRIPTIONS.put(`__story_chunk__:${meta.id}:${n}`, buf, { expirationTtl: STORY_TTL + 3600 });
+      return json({ ok: true });
+    }
+    const p = /^\/stories\/([0-9a-f]+)\/publish$/.exec(path);
+    if (p && method === 'POST') {
+      const denied = requireAdmin(); if (denied) return denied;
+      const b = await body();
+      const list = await liveStories(env);
+      const meta = list.find(x => x.id === p[1]);
+      if (!meta) return json({ error: 'not_found' }, 404);
+      for (let c = 0; c < meta.chunks; c++) if (!(await env.SUBSCRIPTIONS.get(`__story_chunk__:${meta.id}:${c}`, 'stream'))) return json({ error: 'missing_chunk', chunk: c }, 400);
+      meta.complete = true;
+      await putJson(env, STORY_LIST, list);
+      let notified = null;
+      if (b.notify) { try { notified = await pushToAll(env, { title: clean(b.pushTitle, 120) || '🎬 Yeni video', body: clean(b.pushBody, 300) || meta.title, url: './?ac=video' }); } catch (e) {} }
+      return json({ ok: true, notified });
+    }
+    const d = /^\/stories\/([0-9a-f]+)$/.exec(path);
+    if (d && method === 'DELETE') {
+      const denied = requireAdmin(); if (denied) return denied;
+      const all = await getJson(env, STORY_LIST, []);
+      const meta = all.find(x => x.id === d[1]);
+      if (meta) { for (let c = 0; c < meta.chunks; c++) await env.SUBSCRIPTIONS.delete(`__story_chunk__:${meta.id}:${c}`); await env.SUBSCRIPTIONS.delete(`__story_poster__:${meta.id}`); }
+      await putJson(env, STORY_LIST, all.filter(x => x.id !== d[1] && Date.parse(x.expiresAt) > Date.now()));
+      return json({ ok: true });
+    }
+  }
   if (path === '/auth/me' && method === 'GET') return json({ ok: true, user: publicUser(user) });
   if (path === '/activity' && method === 'POST') { const b = await body(); await touchActivity(env, user, { device: b }); return json({ ok: true }); }
   if (path === '/admin/usage' && method === 'GET') { const denied = requireAdmin(); if (denied) return denied; return json(await usageReport(env)); }
