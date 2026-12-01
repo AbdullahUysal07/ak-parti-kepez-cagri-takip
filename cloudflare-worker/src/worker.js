@@ -604,6 +604,13 @@ async function koordsForHood(env, hood) {
   const org = await getJson(env, K.org, null);
   return ((org && org.bolgeler) || []).filter(b => (b.hoods || []).includes(hood) && b.bolgeKoordUsername).map(b => b.bolgeKoordUsername);
 }
+// İl koordinatörleri: sorumlu oldukları mahallelerdeki mahalle ziyareti raporlarını görür (yalnızca inceleme)
+const isVisitReq = r => r.category === 'Mahalle Ziyareti';
+function visitScope(user) {
+  if (!user || user.group !== 'il_koord') return null;
+  if (user.allHoods) return 'all';
+  return (user.neighborhoods || []).length ? new Set(user.neighborhoods) : null;
+}
 const reqHood = r => (r.visit && r.visit.neighborhood) || r.neighborhood || '';
 const shortText = (t, n = 140) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
@@ -1198,8 +1205,9 @@ async function handle(request, env) {
     const requests = await getJson(env, K.requests, []);
     if (admin) return json({ ok: true, requests, scope: 'all' });
     const hoods = await koordHoods(env, user.username);
-    const list = requests.filter(r => r.username === user.username || (hoods.size && hoods.has(reqHood(r))));
-    return json({ ok: true, requests: list, scope: hoods.size ? 'bolge' : 'own', scopeHoods: [...hoods] });
+    const vis = visitScope(user);
+    const list = requests.filter(r => r.username === user.username || (hoods.size && hoods.has(reqHood(r))) || (vis && isVisitReq(r) && (vis === 'all' || vis.has(reqHood(r)))));
+    return json({ ok: true, requests: list, scope: hoods.size ? 'bolge' : vis ? 'ziyaret' : 'own', scopeHoods: [...hoods], visitHoods: vis === 'all' ? 'all' : vis ? [...vis] : [] });
   }
   if (path === '/requests' && method === 'POST') {
     const b = await body();
@@ -1252,7 +1260,8 @@ async function handle(request, env) {
     const [rid, nStr] = decodeURIComponent(path.slice('/requests/img/'.length)).split('/');
     const requests = await getJson(env, K.requests, []);
     const r = requests.find(x => x.id === rid);
-    if (!r || !(admin || r.username === user.username || (await koordHoods(env, user.username)).has(reqHood(r)))) return json({ error: 'not_found' }, 404);
+    const vs = r && visitScope(user);
+    if (!r || !(admin || r.username === user.username || (vs && isVisitReq(r) && (vs === 'all' || vs.has(reqHood(r)))) || (await koordHoods(env, user.username)).has(reqHood(r)))) return json({ error: 'not_found' }, 404);
     if (!env.VISIT_IMAGES) return json({ error: 'image_storage_missing' }, 503);
     const got = await env.VISIT_IMAGES.getWithMetadata(`img:${rid}:${Number(nStr) || 0}`, 'arrayBuffer');
     if (!got || !got.value) return json({ error: 'not_found' }, 404);
