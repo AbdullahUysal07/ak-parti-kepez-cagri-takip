@@ -639,7 +639,7 @@ function bdDaysFor(t) {
   return t.mmdd === '02-28' && !leap ? ['02-28', '02-29'] : [t.mmdd];
 }
 // ---- Salı vefa günü: mahalle ziyareti girildikçe herkese motive edici bildirim (en fazla 30 dakikada bir) ----
-const VEFA_GAP_MS = 30 * 60 * 1000;
+const VEFA_GAP_MS = 10 * 60 * 1000;
 const isTuesdayTR = () => new Date(Date.now() + 3 * 3600e3).getUTCDay() === 2;
 async function pushToAll(env, payload) {
   const item = { title: clean(payload.title, 120), body: clean(payload.body, 400), url: payload.url || './', sentAt: new Date().toISOString() };
@@ -655,21 +655,49 @@ async function pushToAll(env, payload) {
   });
   return sent;
 }
-function vefaMessage(st) {
-  const names = st.pending.map(p => p.hood ? `${p.name} (${p.hood})` : p.name);
-  const who = names.length === 1 ? `${names[0]} vefa ziyaretini kaydetti!` : names.length === 2 ? `${names[0]} ve ${names[1]} vefa ziyaretlerini kaydetti!` : `${names[0]}, ${names[1]} ve ${names.length - 2} kişi daha vefa ziyaretlerini kaydetti!`;
-  return { title: '🤝 Vefa Günü', body: `${who} Bugün toplam ${st.count} vefa ziyareti yapıldı. Emeği geçen herkese teşekkürler.`, url: './' };
+// Bugün (TR) girilen mahalle ziyaretleri: sayı ve kişiler gerçek kayıtlardan
+async function vefaToday(env) {
+  const day = trToday().date;
+  const reqs = (await getJson(env, K.requests, [])).filter(r => r.category === 'Mahalle Ziyareti' && new Date(Date.parse(r.time) + 3 * 3600e3).toISOString().slice(0, 10) === day);
+  const people = [];
+  for (const r of reqs.slice().reverse()) if (!people.some(p => p.name === r.name)) people.push({ name: r.name, hood: String(reqHood(r) || '').replace(/\s*MAH\.?$/i, '') });
+  return { count: reqs.length, people };
 }
+const vefaNames = list => list.map(p => p.hood ? `${p.name} (${p.hood})` : p.name);
+function vefaMessage(pending, today) {
+  const names = vefaNames(pending);
+  const total = Math.max(today.count, pending.length);
+  if (!names.length) {
+    const all = vefaNames(today.people);
+    const who = all.length <= 3 ? all.join(', ') : `${all.slice(0, 3).join(', ')} ve ${all.length - 3} kişi daha`;
+    return { title: '🤝 Vefa Günü', body: `Bugün şimdiye kadar ${total} vefa ziyareti yapıldı${who ? ': ' + who : ''}. Emeği geçen herkese teşekkürler, çalışmalar sürüyor!`, url: './' };
+  }
+  const who = names.length === 1 ? `${names[0]} vefa ziyaretini kaydetti!` : names.length === 2 ? `${names[0]} ve ${names[1]} vefa ziyaretlerini kaydetti!` : `${names[0]}, ${names[1]} ve ${names.length - 2} kişi daha vefa ziyaretlerini kaydetti!`;
+  return { title: '🤝 Vefa Günü', body: `${who} Bugün toplam ${total} vefa ziyareti yapıldı. Emeği geçen herkese teşekkürler.`, url: './' };
+}
+// force: bekleyen olmasa da son durumu gönder
 async function vefaFlush(env, force) {
   if (!isTuesdayTR()) return null;
   const key = `__vefa__:${trToday().date}`;
-  const st = await getJson(env, key, null);
-  if (!st || !st.pending.length) return null;
+  const st = (await getJson(env, key, null)) || { count: 0, pending: [], lastPush: '' };
+  if (!force && !st.pending.length) return null;
   if (!force && st.lastPush && Date.now() - Date.parse(st.lastPush) < VEFA_GAP_MS) return null;
-  const msg = vefaMessage(st);
+  const today = await vefaToday(env);
+  if (!today.count && !st.pending.length) return null;
+  const msg = vefaMessage(st.pending, today);
   st.pending = []; st.lastPush = new Date().toISOString();
   await env.SUBSCRIPTIONS.put(key, JSON.stringify(st), { expirationTtl: 86400 * 3 });
   return pushToAll(env, msg);
+}
+// Güncellemeden sonraki ilk kontrolde bir kez "son durum" bildirimi (yalnızca belirtilen gün)
+const VEFA_STATUS_ONCE = '2026-12-01';
+async function vefaScheduled(env) {
+  const day = trToday().date;
+  if (day === VEFA_STATUS_ONCE && !(await env.SUBSCRIPTIONS.get('__vefa_status__:' + day))) {
+    await env.SUBSCRIPTIONS.put('__vefa_status__:' + day, '1', { expirationTtl: 86400 * 3 });
+    return vefaFlush(env, true);
+  }
+  return vefaFlush(env, false);
 }
 async function vefaRecord(env, user, hood) {
   if (!isTuesdayTR()) return;
@@ -899,7 +927,7 @@ async function usageReport(env) {
 export default {
   async scheduled(event, env, ctx) {
     if (event.cron === '0 7 * * *') ctx.waitUntil(birthdayPush(env).catch(() => {}));
-    else ctx.waitUntil(vefaFlush(env, false).catch(() => {}));
+    else ctx.waitUntil(vefaScheduled(env).catch(() => {}));
   },
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders() });
