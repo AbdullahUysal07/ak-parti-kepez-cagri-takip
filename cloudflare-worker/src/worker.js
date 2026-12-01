@@ -660,6 +660,12 @@ async function storyVideoResponse(env, meta, range, head) {
   })();
   return new Response(readable, { status: partial ? 206 : 200, headers });
 }
+async function deleteStory(env, id) {
+  const all = await getJson(env, STORY_LIST, []);
+  const meta = all.find(x => x.id === id);
+  if (meta) { for (let c = 0; c < meta.chunks; c++) await env.SUBSCRIPTIONS.delete(`__story_chunk__:${meta.id}:${c}`); await env.SUBSCRIPTIONS.delete(`__story_poster__:${meta.id}`); }
+  await putJson(env, STORY_LIST, all.filter(x => x.id !== id && Date.parse(x.expiresAt) > Date.now()));
+}
 async function liveStories(env) { return (await getJson(env, STORY_LIST, [])).filter(x => Date.parse(x.expiresAt) > Date.now()); }
 const reqHood = r => (r.visit && r.visit.neighborhood) || r.neighborhood || '';
 const shortText = (t, n = 140) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
@@ -1037,7 +1043,7 @@ async function handle(request, env) {
 
   if (path === '/stories' && method === 'GET') {
     const base = url.origin;
-    const list = (await liveStories(env)).filter(x => x.complete).map(x => ({ id: x.id, title: x.title, by: x.by, createdAt: x.createdAt, expiresAt: x.expiresAt, type: x.type, size: x.size, src: `${base}/stories/v/${x.id}?k=${x.k}`, poster: x.poster ? `${base}/stories/p/${x.id}?k=${x.k}` : '' }));
+    const list = (await liveStories(env)).filter(x => x.complete).map(x => ({ id: x.id, title: x.title, by: x.by, createdAt: x.createdAt, expiresAt: x.expiresAt, type: x.type, size: x.size, persist: !!x.persist, kind: x.kind || '', day: x.day || '', visits: x.visits || 0, src: `${base}/stories/v/${x.id}?k=${x.k}`, poster: x.poster ? `${base}/stories/p/${x.id}?k=${x.k}` : '' }));
     return json({ ok: true, stories: list });
   }
   if (path === '/stories' && method === 'POST') {
@@ -1046,8 +1052,10 @@ async function handle(request, env) {
     const size = Number(b.size) || 0;
     if (!size || size > 95 * 1024 * 1024) return json({ error: 'bad_size' }, 400);
     const id = bytesToHex(crypto.getRandomValues(new Uint8Array(8)));
-    const meta = { id, k: bytesToHex(crypto.getRandomValues(new Uint8Array(16))), title: clean(b.title, 120) || 'Video', type: /^video\/(mp4|webm)$/.test(b.type) ? b.type : 'video/mp4', size, chunks: Math.ceil(size / STORY_CHUNK), by: user.name, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + STORY_TTL * 1000).toISOString(), complete: false, poster: false };
-    if (b.poster) { const mm = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.poster)); if (mm) { const bytes = base64UrlToBytes(mm[1].replace(/=+$/, '')); if (bytes.length < 600 * 1024) { await env.SUBSCRIPTIONS.put(`__story_poster__:${id}`, bytes, { expirationTtl: STORY_TTL + 3600 }); meta.poster = true; } } }
+    const meta = { id, k: bytesToHex(crypto.getRandomValues(new Uint8Array(16))), title: clean(b.title, 120) || 'Video', type: /^video\/(mp4|webm)$/.test(b.type) ? b.type : 'video/mp4', size, chunks: Math.ceil(size / STORY_CHUNK), by: user.name, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + STORY_TTL * 1000).toISOString(), complete: false, poster: false, persist: !!b.persist, kind: clean(b.kind, 20), day: /^\d{4}-\d{2}-\d{2}$/.test(String(b.day || '')) ? b.day : '', visits: Number(b.visits) || 0, replaces: /^[0-9a-f]{16}$/.test(String(b.replaces || '')) ? b.replaces : '' };
+    if (meta.persist) meta.expiresAt = '9999-12-31T00:00:00.000Z';
+    const ttl = meta.persist ? {} : { expirationTtl: STORY_TTL + 3600 };
+    if (b.poster) { const mm = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.poster)); if (mm) { const bytes = base64UrlToBytes(mm[1].replace(/=+$/, '')); if (bytes.length < 600 * 1024) { await env.SUBSCRIPTIONS.put(`__story_poster__:${id}`, bytes, ttl); meta.poster = true; } } }
     const list = await liveStories(env); list.push(meta);
     await putJson(env, STORY_LIST, list);
     return json({ ok: true, id, chunk: STORY_CHUNK, chunks: meta.chunks });
@@ -1062,7 +1070,7 @@ async function handle(request, env) {
       const buf = await request.arrayBuffer();
       const want = n === meta.chunks - 1 ? meta.size - n * STORY_CHUNK : STORY_CHUNK;
       if (buf.byteLength !== want) return json({ error: 'bad_chunk_size', want, got: buf.byteLength }, 400);
-      await env.SUBSCRIPTIONS.put(`__story_chunk__:${meta.id}:${n}`, buf, { expirationTtl: STORY_TTL + 3600 });
+      await env.SUBSCRIPTIONS.put(`__story_chunk__:${meta.id}:${n}`, buf, meta.persist ? {} : { expirationTtl: STORY_TTL + 3600 });
       return json({ ok: true });
     }
     const p = /^\/stories\/([0-9a-f]+)\/publish$/.exec(path);
@@ -1075,6 +1083,14 @@ async function handle(request, env) {
       for (let c = 0; c < meta.chunks; c++) if (!(await env.SUBSCRIPTIONS.get(`__story_chunk__:${meta.id}:${c}`, 'stream'))) return json({ error: 'missing_chunk', chunk: c }, 400);
       meta.complete = true;
       await putJson(env, STORY_LIST, list);
+      // Güncelleme: eski videonun yerine geçer, duyurudaki video ve metin yenilenir
+      if (meta.replaces) {
+        const anns = await getJson(env, K.announcements, []);
+        let changed = false;
+        for (const a of anns) if (a.video === meta.replaces) { a.video = meta.id; const t = clean(b.annBody, 5000); if (t) a.body = t; a.updatedAt = new Date().toISOString(); changed = true; }
+        if (changed) await putJson(env, K.announcements, anns);
+        await deleteStory(env, meta.replaces);
+      }
       let notified = null;
       if (b.notify) { try { notified = await pushToAll(env, { title: clean(b.pushTitle, 120) || '🎬 Yeni video', body: clean(b.pushBody, 300) || meta.title, url: './?ac=video' }); } catch (e) {} }
       return json({ ok: true, notified });
@@ -1654,9 +1670,10 @@ async function handle(request, env) {
     if (!text) return json({ error: 'body_required' }, 400);
     const announcements = await getJson(env, K.announcements, []);
     const announcement = { id: crypto.randomUUID(), body: text, target: normalizeTarget(b.target), authorName: b.authorName || 'Hasan Demir', createdAt: new Date().toISOString(), reads: [], likes: [], popup: !!b.popup, action: b.action === 'sandik' ? 'sandik' : '' };
+    if (b.video && /^[0-9a-f]{16}$/.test(String(b.video))) announcement.video = String(b.video);
     announcements.unshift(announcement);
     await putJson(env, K.announcements, announcements.slice(0, 100));
-    await putJson(env, K.latest, { title: announcement.authorName, body: text, url: b.url || './', sentAt: new Date().toISOString() });
+    await putJson(env, K.latest, { title: clean(b.pushTitle, 120) || announcement.authorName, body: clean(b.pushBody, 400) || text, url: b.url || './', sentAt: new Date().toISOString() });
     const result = await pushToTarget(env, announcement.target);
     return json({ ok: true, announcement, ...result });
   }
@@ -1675,6 +1692,8 @@ async function handle(request, env) {
     const id = decodeURIComponent(path.slice('/announcements/'.length));
     const announcements = await getJson(env, K.announcements, []);
     if (method === 'DELETE') {
+      const gone = announcements.find(a => a.id === id);
+      if (gone && gone.video) await deleteStory(env, gone.video);
       await putJson(env, K.announcements, announcements.filter(a => a.id !== id));
       return json({ ok: true });
     }
