@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.01-10">
+  <meta name="app-version" content="2026.12.01-11">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -1452,8 +1452,11 @@
     async function exportVefa(kind,btn){const day=($('vefaDay')||{}).value||lastTuesday(); state.vefaDay=day; const old=btn.textContent; btn.disabled=true;
       try{const items=await vefaCollect(day,btn,kind==='xlsx'?520:kind==='video'?1920:1100); if(!items.length){toast('Bu tarihte ziyaret raporu yok.'); return;}
         if(kind==='xlsx')vefaXlsx(day,items); else if(kind==='video')openVefaVideo(day,items); else vefaPrint(day,items);}catch(e){toast('Rapor hazırlanamadı: '+(e.message||'hata'));}finally{btn.disabled=false; btn.textContent=old;}}
+    // Fotoğrafları kırpmadan, satırı dolduracak şekilde diz (en fazla 3'lü satırlar; satır yüksekliği sınırlı)
+    function vefaPhotoRows(imgs){if(!imgs.length)return ''; const AV=164, GAP=1.6; const rows=[]; for(let i=0;i<imgs.length;i+=3)rows.push(imgs.slice(i,i+3)); if(rows.length>1&&rows[rows.length-1].length===1&&rows[rows.length-2].length===3){rows[rows.length-1].unshift(rows[rows.length-2].pop());}
+      return `<div class="ph">${rows.map(r=>{const asp=r.map(m=>m.w/m.h); const sum=asp.reduce((a,b)=>a+b,0); const free=AV-GAP*(r.length-1); let h=free/sum; const cap=r.length===1?100:72; if(h>cap)h=cap; return `<div class="phr">${r.map((m,i)=>`<img src="${m.url}" style="width:${(asp[i]*h).toFixed(1)}mm;height:${h.toFixed(1)}mm">`).join('')}</div>`;}).join('')}</div>`;}
     function vefaPrint(day,items){const sm=vefaSummary(items); const title=`Vefa Ziyaretleri Raporu — ${fmtVefaDay(day)}`;
-      const cards=items.map(({r,imgs},i)=>`<section class="v"><div class="vh"><b>${i+1}. ${esc(r.name)}</b><span>${esc(hoodShort(r.visit&&r.visit.neighborhood||r.neighborhood||''))} • ${esc(new Date(r.time).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}))}</span></div><p>${esc(r.text)}</p>${imgs.length?`<div class="ph ph${Math.min(imgs.length,3)}">${imgs.map(m=>`<img src="${m.url}">`).join('')}</div>`:''}</section>`).join('');
+      const cards=items.map(({r,imgs},i)=>`<section class="v"><div class="vh"><b>${i+1}. ${esc(r.name)}</b><span>${esc(hoodShort(r.visit&&r.visit.neighborhood||r.neighborhood||''))} • ${esc(new Date(r.time).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}))}</span></div><p>${esc(r.text)}</p>${vefaPhotoRows(imgs)}</section>`).join('');
       const html=`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
         @page{size:A4 portrait;margin:12mm 11mm 14mm 11mm;@bottom-center{content:"Sayfa " counter(page) " / " counter(pages);font:8pt Arial;color:#555}}
         *{box-sizing:border-box}body{font:10pt Arial,Helvetica,sans-serif;color:#111;margin:0}
@@ -1463,8 +1466,8 @@
         .v{border:1px solid #d4d4d8;border-radius:8px;padding:9px 11px;margin:0 0 10px;break-inside:avoid;page-break-inside:avoid}
         .vh{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #eee;padding-bottom:4px;margin-bottom:5px}.vh span{color:#555;font-size:9pt;white-space:nowrap}
         .v p{margin:4px 0 6px;white-space:pre-wrap;line-height:1.35}
-        .ph{display:grid;gap:5px}.ph1{grid-template-columns:1fr 1fr}.ph2{grid-template-columns:1fr 1fr}.ph3{grid-template-columns:1fr 1fr 1fr}
-        .ph img{width:100%;height:58mm;object-fit:cover;border-radius:4px;display:block}.ph3 img{height:44mm}
+        .ph{display:flex;flex-direction:column;gap:1.6mm;align-items:center}.phr{display:flex;gap:1.6mm;justify-content:center}
+        .ph img{display:block;object-fit:contain;border-radius:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
         @media screen{body{padding:16px;max-width:210mm;margin:auto}}
       </style></head><body><div class="hd"><img src="${new URL('assets/logo.png',location.href).href}" alt=""><div><h1>AK Parti Kepez İlçe Başkanlığı</h1><div class="s">${esc(title)} • Hazırlanma: ${esc(new Date().toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short'}))}</div></div></div>
         <div class="sum"><div><b>${items.length}</b>ziyaret</div><div><b>${sm.people}</b>kişi katıldı</div><div><b>${sm.hoods.length}</b>mahalle</div><div><b>${sm.photos}</b>fotoğraf</div></div>
