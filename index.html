@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.01-15">
+  <meta name="app-version" content="2026.12.01-16">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -1406,7 +1406,7 @@
     function renderAdmin(){
       const newRequests=state.requests.filter(r=>r.status==='new').length;
       $('countText').textContent='Admin'; $('memberList').innerHTML='';
-      const tabs=`<div class="admin-tabs">${ADMIN_TABS.map(([k,v])=>`<button type="button" class="admin-tab ${state.adminTab===k?'active':''}" data-admin-tab="${k}">${v}${k==='talepler'&&newRequests?` <span class="count-pill">${newRequests}</span>`:''}</button>`).join('')}</div>`;
+      if(state.adminTab==='video'&&!isReportOwner())state.adminTab='talepler'; const tabs=`<div class="admin-tabs">${ADMIN_TABS.filter(([k])=>k!=='video'||isReportOwner()).map(([k,v])=>`<button type="button" class="admin-tab ${state.adminTab===k?'active':''}" data-admin-tab="${k}">${v}${k==='talepler'&&newRequests?` <span class="count-pill">${newRequests}</span>`:''}</button>`).join('')}</div>`;
       const body={kullanim:adminUsage,genel:adminGeneral,talepler:adminRequests,loglar:adminLogs,uyeler:adminMembers,yonetim:adminLeaders,kullanicilar:adminUsers,yukle:adminImport,video:adminWeeklyVideo}[state.adminTab]||adminGeneral;
       $('detail').innerHTML=`<div class="admin-shell"><div class="admin-section-head"><h2>${esc(panelName())}</h2><button type="button" class="secondary" id="adminRefresh">Yenile</button></div>${tabs}<div id="adminBody">${body()}</div></div>`;
       $('adminRefresh').onclick=async()=>{await Promise.all([loadLogs(),loadRequests(),loadUsers(),loadLeaders()]); render(); toast('Panel yenilendi.');};
@@ -1453,7 +1453,8 @@
     function lastTuesday(){const d=new Date(Date.now()+3*3600e3); const back=(d.getUTCDay()+5)%7; d.setUTCDate(d.getUTCDate()-back); return d.toISOString().slice(0,10);}
     const visitDay=r=>(r.visit&&r.visit.date)||trDate(r.time);
     function vefaVisits(day){return state.requests.filter(r=>r.category==='Mahalle Ziyareti'&&visitDay(r)===day).sort((a,b)=>String(a.time).localeCompare(String(b.time)));}
-    function vefaReportBar(){const day=state.vefaDay||lastTuesday(); const n=vefaVisits(day).length; const pv=vefaStoryFor(day); const fresh=pv?n-pv.visits:0; return `<div class="vefa-bar"><div><strong>🤝 Vefa Raporu</strong><span class="small">${n} ziyaret${pv?` • 📢 Duyuruda video var (${pv.visits} ziyaretle)${fresh>0?` • <b class="vb-new">${fresh} yeni ziyaret</b>`:''}`:''}</span></div><input type="date" id="vefaDay" value="${esc(day)}"><button type="button" class="secondary" data-vefa-export="print" ${n?'':'disabled'}>📄 Rapor / PDF</button><button type="button" class="secondary" data-vefa-export="xlsx" ${n?'':'disabled'}>📊 Fotoğraflı Excel</button><button type="button" class="secondary" data-vefa-export="video" ${n?'':'disabled'}>${pv?(fresh>0?'🔄 Videoyu güncelle':'🎬 Videoyu yenile'):'🎬 Video'}</button><button type="button" class="secondary" id="bulkVisitBtn">➕ Toplu ziyaret ekle</button></div>`;}
+    const isReportOwner=()=>!!state.user&&state.user.username==='hasan_demir';
+    function vefaReportBar(){if(!isReportOwner())return `<div class="vefa-bar"><div><strong>🤝 Vefa Ziyaretleri</strong><span class="small">Toplu ziyaret girişi</span></div><button type="button" class="secondary" id="bulkVisitBtn">➕ Toplu ziyaret ekle</button></div>`; const day=state.vefaDay||lastTuesday(); const n=vefaVisits(day).length; const pv=vefaStoryFor(day); const fresh=pv?n-pv.visits:0; return `<div class="vefa-bar"><div><strong>🤝 Vefa Raporu</strong><span class="small">${n} ziyaret${pv?` • 📢 Duyuruda video var (${pv.visits} ziyaretle)${fresh>0?` • <b class="vb-new">${fresh} yeni ziyaret</b>`:''}`:''}</span></div><input type="date" id="vefaDay" value="${esc(day)}"><button type="button" class="secondary" data-vefa-export="print" ${n?'':'disabled'}>📄 Rapor / PDF</button><button type="button" class="secondary" data-vefa-export="xlsx" ${n?'':'disabled'}>📊 Fotoğraflı Excel</button><button type="button" class="secondary" data-vefa-export="video" ${n?'':'disabled'}>${pv?(fresh>0?'🔄 Videoyu güncelle':'🎬 Videoyu yenile'):'🎬 Video'}</button><button type="button" class="secondary" id="bulkVisitBtn">➕ Toplu ziyaret ekle</button></div>`;}
     const fmtVefaDay=d=>new Date(d+'T12:00:00').toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric',weekday:'long'});
     async function reqImgBlob(id,n){const res=await fetch(API_BASE+'/requests/img/'+id+'/'+n,{headers:{Authorization:'Bearer '+state.token}}); if(!res.ok)throw new Error('img'); return res.blob();}
     // Görseli küçült (Excel için): en fazla max piksel, JPEG
@@ -1464,7 +1465,7 @@
       for(const r of list){const imgs=[]; for(const m of (r.images||[])){try{const im=await shrinkImg(await reqImgBlob(r.id,m.n),max); if(isDupHash(im.hash,seen))dup++; else{seen.push(im.hash); imgs.push(im);}}catch(e){} done++; if(btn)btn.textContent=`Fotoğraflar alınıyor ${done}/${total}`;} out.push({r,imgs});}
       out.dupSkipped=dup; return out;}
     function vefaSummary(items){const hoods={}, ppl=new Set(); items.forEach(({r})=>{const h=hoodShort(r.visit&&r.visit.neighborhood||r.neighborhood||'-'); hoods[h]=(hoods[h]||0)+1; ppl.add(r.name);}); return {hoods:Object.entries(hoods).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'tr')),people:ppl.size,photos:items.reduce((a,x)=>a+x.imgs.length,0)};}
-    async function exportVefa(kind,btn){const day=($('vefaDay')||{}).value||lastTuesday(); state.vefaDay=day; const old=btn.textContent; btn.disabled=true;
+    async function exportVefa(kind,btn){if(!isReportOwner())return; const day=($('vefaDay')||{}).value||lastTuesday(); state.vefaDay=day; const old=btn.textContent; btn.disabled=true;
       try{const items=await vefaCollect(day,btn,kind==='xlsx'?520:kind==='video'?1920:1100); if(!items.length){toast('Bu tarihte ziyaret raporu yok.'); return;} if(items.dupSkipped)setTimeout(()=>toast(`${items.dupSkipped} tekrar eden fotoğraf ayıklandı, her fotoğraf bir kez kullanıldı.`),1500);
         if(kind==='xlsx')vefaXlsx(day,items); else if(kind==='video')openVefaVideo(day,items); else vefaPrint(day,items);}catch(e){toast('Rapor hazırlanamadı: '+(e.message||'hata'));}finally{btn.disabled=false; btn.textContent=old;}}
     // Fotoğrafları kırpmadan, satırı dolduracak şekilde diz (en fazla 3'lü satırlar; satır yüksekliği sınırlı)
