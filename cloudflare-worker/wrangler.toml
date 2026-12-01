@@ -15,6 +15,6 @@ VAPID_SUBJECT = "mailto:abdullahuysal01@gmail.com"
 binding = "VISIT_IMAGES"
 id = "98e0789e8aa04be9b174c8535e7a70af"
 
-# Her gün 07:00 UTC = Türkiye saatiyle 10:00 doğum günü bildirimi
+# 07:00 UTC = TR 10:00 doğum günü bildirimi; salı 09:05-20:05 TR saat başı vefa bildirimi (bekleyenler)
 [triggers]
-crons = ["0 7 * * *"]
+crons = ["0 7 * * *", "5 6-17 * * TUE"]

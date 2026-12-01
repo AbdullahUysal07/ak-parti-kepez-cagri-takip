@@ -617,6 +617,49 @@ function bdDaysFor(t) {
   const leap = (t.y % 4 === 0 && t.y % 100 !== 0) || t.y % 400 === 0;
   return t.mmdd === '02-28' && !leap ? ['02-28', '02-29'] : [t.mmdd];
 }
+// ---- Salı vefa günü: mahalle ziyareti girildikçe herkese motive edici bildirim (en fazla 30 dakikada bir) ----
+const VEFA_GAP_MS = 30 * 60 * 1000;
+const isTuesdayTR = () => new Date(Date.now() + 3 * 3600e3).getUTCDay() === 2;
+async function pushToAll(env, payload) {
+  const item = { title: clean(payload.title, 120), body: clean(payload.body, 400), url: payload.url || './', sentAt: new Date().toISOString() };
+  let sent = 0;
+  await forEachSubscription(env, async (name, saved) => {
+    if (!saved.username) return;
+    const box = (await getJson(env, inboxKey(name), [])).filter(x => Date.now() - Date.parse(x.sentAt) < 864e5);
+    box.push(item);
+    await env.SUBSCRIPTIONS.put(inboxKey(name), JSON.stringify(box.slice(-10)), { expirationTtl: 86400 * 2 });
+    let res; try { res = await sendPush(env, saved.subscription); } catch (e) { return; }
+    if (res.ok) sent++;
+    else if (res.status === 404 || res.status === 410) { await env.SUBSCRIPTIONS.delete(name); await env.SUBSCRIPTIONS.delete(inboxKey(name)); }
+  });
+  return sent;
+}
+function vefaMessage(st) {
+  const names = st.pending.map(p => p.hood ? `${p.name} (${p.hood})` : p.name);
+  const who = names.length === 1 ? `${names[0]} vefa ziyaretini kaydetti!` : names.length === 2 ? `${names[0]} ve ${names[1]} vefa ziyaretlerini kaydetti!` : `${names[0]}, ${names[1]} ve ${names.length - 2} kişi daha vefa ziyaretlerini kaydetti!`;
+  return { title: '🤝 Vefa Günü', body: `${who} Bugün toplam ${st.count} vefa ziyareti yapıldı. Emeği geçen herkese teşekkürler.`, url: './' };
+}
+async function vefaFlush(env, force) {
+  if (!isTuesdayTR()) return null;
+  const key = `__vefa__:${trToday().date}`;
+  const st = await getJson(env, key, null);
+  if (!st || !st.pending.length) return null;
+  if (!force && st.lastPush && Date.now() - Date.parse(st.lastPush) < VEFA_GAP_MS) return null;
+  const msg = vefaMessage(st);
+  st.pending = []; st.lastPush = new Date().toISOString();
+  await env.SUBSCRIPTIONS.put(key, JSON.stringify(st), { expirationTtl: 86400 * 3 });
+  return pushToAll(env, msg);
+}
+async function vefaRecord(env, user, hood) {
+  if (!isTuesdayTR()) return;
+  const key = `__vefa__:${trToday().date}`;
+  const st = (await getJson(env, key, null)) || { count: 0, pending: [], lastPush: '' };
+  st.count += 1;
+  if (!st.pending.some(p => p.name === user.name)) st.pending.push({ name: user.name, hood: String(hood || '').replace(/\s*MAH\.?$/i, '') });
+  await env.SUBSCRIPTIONS.put(key, JSON.stringify(st), { expirationTtl: 86400 * 3 });
+  await vefaFlush(env, false);
+}
+
 // Her sabah 10.00: kişinin sorumlu olduğu mahallelerde veya referansıyla yapılan üyelerde doğum günü varsa bildirim
 async function birthdayPush(env, opts = {}) {
   const t = trToday();
@@ -834,7 +877,8 @@ async function usageReport(env) {
 // --------------------------- İstek yönlendirme ----------------------------
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(birthdayPush(env).catch(() => {}));
+    if (event.cron === '0 7 * * *') ctx.waitUntil(birthdayPush(env).catch(() => {}));
+    else ctx.waitUntil(vefaFlush(env, false).catch(() => {}));
   },
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders() });
@@ -1189,6 +1233,7 @@ async function handle(request, env) {
     requests.unshift(item);
     await putJson(env, K.requests, requests.slice(0, 2000));
     const isVisit = item.category === 'Mahalle Ziyareti';
+    if (isVisit) { try { await vefaRecord(env, user, reqHood(item)); } catch (e) {} }
     const koords = await koordsForHood(env, reqHood(item));
     const notifyAdmins = [...new Set([...ADMIN_USERNAMES, ...koords])].filter(u => u !== user.username);
     let notified = 0;
