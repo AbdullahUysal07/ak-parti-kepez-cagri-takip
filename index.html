@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.01-3">
+  <meta name="app-version" content="2026.12.01-4">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -946,7 +946,9 @@
       const cached=state.members.length?null:await cacheGet(cacheKey);
       if(cached&&cached.version&&!state.members.length){applyMembers(cached.data,cached.version,cached.updatedAt,cached.hoods,cached.edits); indexLogs(); fillNeighborhoods(); render();}
       const have=(state.memberIndex&&state.memberIndex.version)||'';
-      const data=await api('/members'+(have?'?have='+encodeURIComponent(have):''));
+      let data=await api('/members'+(have?'?have='+encodeURIComponent(have):''));
+      // Yetki değişince (yeni mahalle eklendi/çıkarıldı) cihazdaki liste eksik kalmasın: mahalle kümesi değiştiyse tam listeyi al
+      if(data.unchanged){const nm=hs=>(hs||[]).map(h=>h.name||h).sort().join('|'); const had=nm(Object.keys(state.rawMembers||{})); if(nm(data.hoods)!==had)data=await api('/members');}
       const nameIndex=!!data.nameIndex;
       if(data.unchanged){applyMembers(state.rawMembers,data.version,data.updatedAt,data.hoods,data.edits); if(cached)cacheSet(cacheKey,{...cached,edits:data.edits,hoods:data.hoods});}
       else {applyMembers(data.data,data.version,data.updatedAt,data.hoods,data.edits); cacheSet(cacheKey,{version:data.version,updatedAt:data.updatedAt,hoods:data.hoods,edits:data.edits,data:data.data});}
