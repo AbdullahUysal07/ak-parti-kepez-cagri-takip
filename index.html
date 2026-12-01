@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.01-13">
+  <meta name="app-version" content="2026.12.01-14">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -126,7 +126,7 @@
     .admin-card { border:1px solid var(--line); border-radius:8px; padding:12px; background:#fff; display:grid; gap:6px; }
     .user-row { display:grid; grid-template-columns:.9fr 1fr .8fr .9fr 1fr auto auto; gap:8px; align-items:center; border:1px solid var(--line); border-radius:8px; padding:8px; background:#fff; }
     .user-row.disabled { opacity:.52; background:#f8fafc; }
-    .toast { position:fixed; left:50%; bottom:calc(14px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 14px; border-radius:8px; opacity:0; transition:.2s; z-index:10; max-width:calc(100vw - 24px); text-align:center; } .toast.show { opacity:1; transform:translateX(-50%) translateY(-4px); }
+    .toast { position:fixed; left:50%; bottom:calc(14px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 14px; border-radius:8px; opacity:0; transition:.2s; z-index:5000; max-width:calc(100vw - 24px); text-align:center; } .toast.show { opacity:1; transform:translateX(-50%) translateY(-4px); }
     .pull-refresh { position:fixed; left:50%; top:calc(8px + env(safe-area-inset-top)); transform:translate(-50%,-120%); z-index:40; background:#fff; color:var(--brand2); border:1px solid var(--line); border-radius:999px; padding:8px 14px; font-weight:800; box-shadow:0 10px 24px rgba(15,23,42,.16); transition:.18s; pointer-events:none; }
     .pull-refresh.show { transform:translate(-50%,0); }
     .analysis-shell { display:grid; grid-template-columns:minmax(280px,360px) 1fr; gap:12px; min-height:64vh; }
@@ -794,6 +794,7 @@
     .bv-g{border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px}.bv-gh{display:grid;grid-template-columns:auto 200px 1fr;gap:6px;align-items:center;margin-bottom:6px}.bv-gh select,.bv-gh input{min-height:34px}
     .bv-ph{display:flex;gap:6px;flex-wrap:wrap}.bv-ph figure{margin:0;width:110px}.bv-ph img{width:110px;height:82px;object-fit:cover;border-radius:8px;display:block}.bv-ph figcaption{font-size:.65rem;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     @media (max-width:700px){.bv-opts{grid-template-columns:1fr 1fr}.bv-gh{grid-template-columns:1fr}}
+      .bv-g.bv-miss{border:2px solid #dc2626;background:#fef2f2}.bv-g.bv-miss select{border-color:#dc2626}.bv-msg{margin:0;padding:10px 12px;border-radius:10px;background:#fef2f2;color:#b91c1c;font-weight:700;font-size:.88rem}.bv-msg[hidden]{display:none}
   </style>
 </head>
 <body class="locked">
@@ -1705,7 +1706,7 @@ Ziyaretlerimizden derlediğimiz kısa videomuzu izleyin. Devamı gelecek…`;}
         <label>Tarih<input type="date" id="bvDate" value="${B.date}"></label>
         <label>Mahalle (tümü için)<select id="bvHood"><option value="">— Seçin —</option>${visitHoodOptions()}</select></label>
         <label class="bv-wide">Not (tümü için)<input id="bvText" value="${esc(B.text)}"></label></div>
-        <div id="bvGroups"></div><div class="vv-prog" hidden><div></div></div>
+        <div id="bvGroups"></div><div class="vv-prog" hidden><div></div></div><p class="bv-msg" hidden></p>
         <div class="actions"><button type="button" id="bvSend" disabled>Ziyaretleri kaydet</button><button type="button" class="secondary" id="bvClose">Kapat</button></div></div>`; document.body.appendChild(ov);
       const hoodSel=ov.querySelector('#bvHood'); hoodSel.value='';
       const regroup=()=>{const f=[...B.files].sort(B.sort==='time'?(a,b)=>a.time-b.time||a.name.localeCompare(b.name,'tr',{numeric:true}):(a,b)=>a.name.localeCompare(b.name,'tr',{numeric:true})); const old=B.groups; B.groups=[]; for(let i=0;i<f.length;i+=B.per){const k=B.groups.length; B.groups.push({photos:f.slice(i,i+B.per),hood:(old[k]&&old[k].hoodSet)?old[k].hood:B.hood,hoodSet:!!(old[k]&&old[k].hoodSet),text:(old[k]&&old[k].textSet)?old[k].text:B.text,textSet:!!(old[k]&&old[k].textSet)});} draw();};
@@ -1715,10 +1716,10 @@ Ziyaretlerimizden derlediğimiz kısa videomuzu izleyin. Devamı gelecek…`;}
       ov.querySelector('#bvDate').onchange=e=>{B.date=e.target.value;};
       hoodSel.onchange=e=>{B.hood=e.target.value; B.groups.forEach(g=>{if(!g.hoodSet)g.hood=B.hood;}); draw();};
       ov.querySelector('#bvText').oninput=e=>{B.text=e.target.value; B.groups.forEach((g,i)=>{if(!g.textSet){g.text=B.text; const x=ov.querySelector(`[data-bv-text="${i}"]`); if(x)x.value=B.text;}});};
-      ov.addEventListener('change',e=>{const d=e.target.dataset; if(d.bvHood!==undefined){const g=B.groups[+d.bvHood]; g.hood=e.target.value; g.hoodSet=true;}});
+      ov.addEventListener('change',e=>{const d=e.target.dataset; if(d.bvHood!==undefined){const g=B.groups[+d.bvHood]; g.hood=e.target.value; g.hoodSet=true; const el=e.target.closest('.bv-g'); if(el&&g.hood)el.classList.remove('bv-miss');}});
       ov.addEventListener('input',e=>{const d=e.target.dataset; if(d.bvText!==undefined){const g=B.groups[+d.bvText]; g.text=e.target.value; g.textSet=true;}});
       let busy=false; ov.querySelector('#bvClose').onclick=()=>{if(busy&&!confirm('Kayıt sürüyor; kapatılsın mı?'))return; ov.remove();};
-      ov.querySelector('#bvSend').onclick=async()=>{const miss=B.groups.findIndex(g=>!g.hood); if(miss>=0){toast(`${miss+1}. ziyaretin mahallesini seçin.`); return;} if(!B.date){toast('Tarih seçin.'); return;}
+      ov.querySelector('#bvSend').onclick=async()=>{const missing=B.groups.map((g,i)=>g.hood?-1:i).filter(i=>i>=0); ov.querySelectorAll('.bv-g').forEach((el,i)=>el.classList.toggle('bv-miss',missing.includes(i))); const msg=ov.querySelector('.bv-msg'); if(missing.length){const t=missing.length===B.groups.length?'Mahalle seçilmedi. Üstteki “Mahalle (tümü için)” kutusundan seçin ya da her ziyarete ayrı ayrı seçin.':`Mahallesi seçilmeyen ziyaret: ${missing.map(i=>i+1).join(', ')}. Kırmızı işaretli ziyaretlerde mahalle seçin.`; msg.textContent=t; msg.hidden=false; toast(t); (missing.length===B.groups.length?ov.querySelector('#bvHood'):ov.querySelectorAll('.bv-g')[missing[0]]).scrollIntoView({behavior:'smooth',block:'center'}); return;} msg.hidden=true; if(!B.date){toast('Tarih seçin.'); return;}
         busy=true; const btn=ov.querySelector('#bvSend'); btn.disabled=true; const pr=ov.querySelector('.vv-prog'); pr.hidden=false; let ok=0;
         for(let i=0;i<B.groups.length;i++){const g=B.groups[i]; if(g.sent){ok++; continue;} btn.textContent=`Kaydediliyor ${i+1}/${B.groups.length}`; try{await api('/requests',{method:'POST',json:{text:(g.text||'Vefa ziyareti').trim(),category:'Mahalle Ziyareti',visit:{neighborhood:g.hood,date:B.date},images:g.photos.map(p=>p.data),quiet:true}}); g.sent=true; ok++;}catch(err){toast(`${i+1}. ziyaret kaydedilemedi: `+(err.message||'hata'));} pr.firstElementChild.style.width=Math.round((i+1)/B.groups.length*100)+'%';}
         busy=false; await loadRequests(); if(state.mode==='admin')renderAdmin();
