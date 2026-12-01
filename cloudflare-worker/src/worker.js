@@ -611,6 +611,20 @@ function visitScope(user) {
   if (user.allHoods) return 'all';
   return (user.neighborhoods || []).length ? new Set(user.neighborhoods) : null;
 }
+// Ziyaret beğenisi: kim beğendiği ve kaç kişi beğendiği gösterilmez; yalnızca vasıf (İl Koordinatörünüz vb.)
+function likerRole(user, admin, koordSet, r) {
+  if (user.username === 'hasan_demir') return 'İlçe Başkanımız';
+  if (user.username === 'ilkaygunesss') return 'İlçe Teşkilat Başkanımız';
+  if (admin) return 'İlçe Yönetimi';
+  if (koordSet && koordSet.has(reqHood(r))) return 'Bölge Koordinatörünüz';
+  if (user.group === 'il_koord') return 'İl Koordinatörünüz';
+  return 'Yönetimimiz';
+}
+function publicReq(r, me) {
+  if (!r.likes) return r;
+  const { likes, likeNotified, ...rest } = r;
+  return { ...rest, likedByMe: likes.some(l => l.u === me), likeRoles: [...new Set(likes.map(l => l.role))] };
+}
 const reqHood = r => (r.visit && r.visit.neighborhood) || r.neighborhood || '';
 const shortText = (t, n = 140) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
@@ -1203,11 +1217,11 @@ async function handle(request, env) {
   // ---- Talep ve öneriler ----
   if (path === '/requests' && method === 'GET') {
     const requests = await getJson(env, K.requests, []);
-    if (admin) return json({ ok: true, requests, scope: 'all' });
+    if (admin) return json({ ok: true, requests: requests.map(r => publicReq(r, user.username)), scope: 'all' });
     const hoods = await koordHoods(env, user.username);
     const vis = visitScope(user);
     const list = requests.filter(r => r.username === user.username || (hoods.size && hoods.has(reqHood(r))) || (vis && isVisitReq(r) && (vis === 'all' || vis.has(reqHood(r)))));
-    return json({ ok: true, requests: list, scope: hoods.size ? 'bolge' : vis ? 'ziyaret' : 'own', scopeHoods: [...hoods], visitHoods: vis === 'all' ? 'all' : vis ? [...vis] : [] });
+    return json({ ok: true, requests: list.map(r => publicReq(r, user.username)), scope: hoods.size ? 'bolge' : vis ? 'ziyaret' : 'own', scopeHoods: [...hoods], visitHoods: vis === 'all' ? 'all' : vis ? [...vis] : [] });
   }
   if (path === '/requests' && method === 'POST') {
     const b = await body();
@@ -1255,6 +1269,38 @@ async function handle(request, env) {
       } catch (e) {}
     }
     return json({ ok: true, request: item, notified });
+  }
+  if (/^\/requests\/[^/]+\/like$/.test(path) && method === 'POST') {
+    const id = decodeURIComponent(path.split('/')[2]);
+    const requests = await getJson(env, K.requests, []);
+    const r = requests.find(x => x.id === id);
+    if (!r || r.category !== 'Mahalle Ziyareti') return json({ error: 'not_found' }, 404);
+    if (r.username === user.username) return json({ error: 'own_request' }, 400);
+    const ks = await koordHoods(env, user.username);
+    const vs = visitScope(user);
+    if (!(admin || ks.has(reqHood(r)) || (vs && (vs === 'all' || vs.has(reqHood(r)))))) return json({ error: 'forbidden' }, 403);
+    r.likes = r.likes || [];
+    const i = r.likes.findIndex(l => l.u === user.username);
+    let notified = null;
+    if (i >= 0) r.likes.splice(i, 1);
+    else {
+      const role = likerRole(user, admin, ks, r);
+      r.likes.push({ u: user.username, role, at: new Date().toISOString() });
+      r.likeNotified = r.likeNotified || [];
+      // Aynı kişi beğen/geri al yaparsa tekrar bildirim gitmesin
+      if (!r.likeNotified.includes(user.username)) {
+        r.likeNotified.push(user.username);
+        try {
+          notified = await pushToUsers(env, [r.username], {
+            title: '👏 Ziyaretiniz beğenildi',
+            body: `${role} ${(reqHood(r) || '').replace(/ MAH\.$/, '')} ziyaret raporunuzu beğendi. Emeğinize sağlık!`,
+            url: './?ac=talepler'
+          });
+        } catch (e) {}
+      }
+    }
+    await putJson(env, K.requests, requests);
+    return json({ ok: true, request: publicReq(r, user.username), notified });
   }
   if (path.startsWith('/requests/img/') && method === 'GET') {
     const [rid, nStr] = decodeURIComponent(path.slice('/requests/img/'.length)).split('/');
