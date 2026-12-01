@@ -718,8 +718,10 @@ function vefaMessage(pending, today) {
   return { title: '🤝 Vefa Günü', body: `${who} Bugün toplam ${total} vefa ziyareti yapıldı. Emeği geçen herkese teşekkürler.`, url: './' };
 }
 // force: bekleyen olmasa da son durumu gönder
+// Motivasyon bildirimleri salı 17.00'de biter (17.00 kontrolü bekleyenleri son kez duyurur)
+const trMinutes = () => { const d = new Date(Date.now() + 3 * 3600e3); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
 async function vefaFlush(env, force) {
-  if (!isTuesdayTR()) return null;
+  if (!isTuesdayTR() || trMinutes() > 17 * 60 + 5) return null;
   const key = `__vefa__:${trToday().date}`;
   const st = (await getJson(env, key, null)) || { count: 0, pending: [], lastPush: '' };
   if (!force && !st.pending.length) return null;
