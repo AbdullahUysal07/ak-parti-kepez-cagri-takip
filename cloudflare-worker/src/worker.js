@@ -171,6 +171,7 @@ const sandikKey = hood => `__sandik__:${hood}`;
 const SANDIK_ROLES = ['asil', 'yedek', 'musahitAsil', 'musahitYedek'];
 const TOKEN_DAYS = 120;
 const K = {
+  reqViews: '__req_views__',
   settings: '__settings__',
   secret: '__server_secret__',
   users: '__users__',
@@ -1245,7 +1246,21 @@ async function handle(request, env) {
   // ---- Talep ve öneriler ----
   if (path === '/requests' && method === 'GET') {
     const requests = await getJson(env, K.requests, []);
-    if (admin) return json({ ok: true, requests: requests.map(r => publicReq(r, user.username)), scope: 'all' });
+    if (admin) {
+      // Yöneticiler ziyaretleri kimlerin gördüğünü ve beğendiğini isimleriyle görür
+      const [views, users] = await Promise.all([getJson(env, K.reqViews, {}), loadUsers(env)]);
+      const nameOf = new Map(users.map(u => [u.username, u.name]));
+      const roleOf = u => ADMIN_USERNAMES.includes(u.username) ? 'İlçe Yönetimi' : (GROUP_LABELS[u.group] || '');
+      const roleMap = new Map(users.map(u => [u.username, roleOf(u)]));
+      const list = requests.map(r => {
+        const out = publicReq(r, user.username);
+        if (r.category !== 'Mahalle Ziyareti') return out;
+        out.likers = (r.likes || []).map(l => ({ name: nameOf.get(l.u) || l.u, role: l.role, at: l.at }));
+        out.viewers = (views[r.id] || []).map(v => ({ name: nameOf.get(v.u) || v.u, role: roleMap.get(v.u) || '', at: v.at }));
+        return out;
+      });
+      return json({ ok: true, requests: list, scope: 'all' });
+    }
     const hoods = await koordHoods(env, user.username);
     const vis = visitScope(user);
     const list = requests.filter(r => r.username === user.username || (hoods.size && hoods.has(reqHood(r))) || (vis && isVisitReq(r) && (vis === 'all' || vis.has(reqHood(r)))));
@@ -1297,6 +1312,30 @@ async function handle(request, env) {
       } catch (e) {}
     }
     return json({ ok: true, request: item, notified });
+  }
+  if (path === '/requests/seen' && method === 'POST') {
+    const b = await body();
+    const ids = Array.isArray(b.ids) ? b.ids.slice(0, 100).map(String) : [];
+    if (!ids.length) return json({ ok: true, added: 0 });
+    const requests = await getJson(env, K.requests, []);
+    const ks = admin ? null : await koordHoods(env, user.username);
+    const vs = visitScope(user);
+    const views = await getJson(env, K.reqViews, {});
+    const live = new Set(requests.map(r => r.id));
+    let added = 0;
+    for (const id of ids) {
+      const r = requests.find(x => x.id === id);
+      if (!r || r.category !== 'Mahalle Ziyareti' || r.username === user.username) continue;
+      if (!(admin || ks.has(reqHood(r)) || (vs && (vs === 'all' || vs.has(reqHood(r)))))) continue;
+      const arr = views[id] || (views[id] = []);
+      if (arr.some(v => v.u === user.username)) continue;
+      arr.push({ u: user.username, at: new Date().toISOString() }); added++;
+    }
+    if (added) {
+      for (const k of Object.keys(views)) if (!live.has(k)) delete views[k];
+      await putJson(env, K.reqViews, views);
+    }
+    return json({ ok: true, added });
   }
   if (/^\/requests\/[^/]+\/like$/.test(path) && method === 'POST') {
     const id = decodeURIComponent(path.split('/')[2]);
