@@ -1418,7 +1418,8 @@ async function handle(request, env) {
     const isVisit = item.category === 'Mahalle Ziyareti';
     if (isVisit) { try { await vefaRecord(env, user, reqHood(item)); } catch (e) {} }
     const koords = await koordsForHood(env, reqHood(item));
-    const notifyAdmins = [...new Set([...ADMIN_USERNAMES, ...koords])].filter(u => u !== user.username);
+    // Yöneticinin toplu girişinde (quiet) koordinatör/yönetici bildirimleri tek tek gönderilmez
+    const notifyAdmins = (admin && b.quiet) ? [] : [...new Set([...ADMIN_USERNAMES, ...koords])].filter(u => u !== user.username);
     let notified = 0;
     if (notifyAdmins.length) {
       try {
