@@ -630,6 +630,8 @@ function publicReq(r, me) {
 const PROFILE_IDX = '__profiles__';
 const PROFILE_KEY = u => `__profile__:${u}`;
 const MECLIS_KEY = '__meclis__';
+const MECLIS_SEED = [['BAHATTİN BAYRAKTAR', '1. Bölge'], ['ESRA ÖZKOÇ', '1. Bölge'], ['MUHAMMET ÇAYIR', '2. Bölge'], ['MUHAMMET EMİN İLHAN', '2. Bölge'], ['CENGİZ AVCI', '3. Bölge'], ['MURAT MENZİLCİOĞLU', '4. Bölge'], ['MEKİN ASLAN BAŞAK', '4. Bölge'], ['ALİ KOÇ', '5. Bölge'], ['MURAT POYRAZ', '5. Bölge'], ['YUSUF İŞERİ', '6. Bölge'], ['SÜLEYMAN ACAR', '6. Bölge'], ['ŞABAN KULA', '7. Bölge'], ['HASAN CUMHUR GÖNCÜ', '7. Bölge'], ['RÜŞTÜ PEKER', '']];
+const normalizeName = v => String(v || '').toLocaleUpperCase('tr-TR').replace(/\s+/g, ' ').trim();
 const JOBS_KEY = '__jobs__';
 const DM_KEY = (a, b) => `__dm__:${[a, b].sort().join('|')}`;
 const DM_IDX = u => `__dmidx__:${u}`;
@@ -1190,13 +1192,22 @@ async function handle(request, env) {
   }
 
   // ================= Meclis üyeleri
-  if (path === '/meclis' && method === 'GET') return json({ ok: true, members: await getJson(env, MECLIS_KEY, []) });
+  if (path === '/meclis' && method === 'GET') {
+    // İlk açılışta Kepez Belediye Meclisi üyeleri (bölgeleriyle) bir kez eklenir; telefonlar sonra panelden girilir
+    let list = await getJson(env, MECLIS_KEY, []);
+    if (!(await env.SUBSCRIPTIONS.get('__meclis_seed__'))) {
+      const has = new Set(list.map(x => normalizeName(x.name)));
+      MECLIS_SEED.forEach(([name, region], i) => { if (!has.has(normalizeName(name))) list.push({ id: crypto.randomUUID(), name, phone: '', body: 'Belediye Meclisi', title: '', hood: '', region, order: i + 1 }); });
+      await putJson(env, MECLIS_KEY, list); await env.SUBSCRIPTIONS.put('__meclis_seed__', '1');
+    }
+    return json({ ok: true, members: list });
+  }
   if (path === '/meclis' && (method === 'POST' || method === 'PUT' || method === 'DELETE')) {
     const denied = requireAdmin(); if (denied) return denied;
     const b = await body();
     const list = await getJson(env, MECLIS_KEY, []);
     if (method === 'DELETE') { await putJson(env, MECLIS_KEY, list.filter(x => x.id !== b.id)); return json({ ok: true }); }
-    const item = { id: method === 'PUT' ? String(b.id || '') : crypto.randomUUID(), name: clean(b.name, 80), phone: clean(b.phone, 20).replace(/[^\d+ ]/g, ''), body: clean(b.body, 60) || 'Belediye Meclisi', title: clean(b.title, 80), hood: clean(b.hood, 80), order: Number(b.order) || 0 };
+    const item = { id: method === 'PUT' ? String(b.id || '') : crypto.randomUUID(), name: clean(b.name, 80), phone: clean(b.phone, 20).replace(/[^\d+ ]/g, ''), body: clean(b.body, 60) || 'Belediye Meclisi', title: clean(b.title, 80), hood: clean(b.hood, 80), region: clean(b.region, 40), order: Number(b.order) || 0 };
     if (!item.name) return json({ error: 'name_required' }, 400);
     if (method === 'PUT') { const i = list.findIndex(x => x.id === item.id); if (i < 0) return json({ error: 'not_found' }, 404); list[i] = item; } else list.push(item);
     await putJson(env, MECLIS_KEY, list);
