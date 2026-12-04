@@ -162,9 +162,9 @@ async function sendPush(env, subscription) {
 const DEFAULT_PASSWORD = 'kepez2026.';
 const ADMIN_USERNAME = 'hasan_demir';
 // Tam yetkili kullanıcılar (Hasan Demir paneliyle aynı yetkiler)
-const ADMIN_USERNAMES = ['hasan_demir', 'ilkaygunesss'];
+const ADMIN_USERNAMES = ['hasan_demir', 'ilkaygunesss', 'adil_kerem'];
 const USER_TITLES = { hasan_demir: 'İlçe Başkanı', ilkaygunesss: 'İlçe Teşkilat Başkanı' };
-const ANALYSIS_USERS = ['ilkaygunesss', 'huseyin_ilkay_gunes'];
+const ANALYSIS_USERS = ['ilkaygunesss', 'huseyin_ilkay_gunes', 'adil_kerem'];
 const REF_SHARDS = 64;
 const MAX_VISIT_IMAGES = 5;
 const sandikKey = hood => `__sandik__:${hood}`;
