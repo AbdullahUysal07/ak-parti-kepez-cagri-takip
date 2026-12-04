@@ -4,7 +4,7 @@ function corsHeaders() {
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type,Authorization'
+    'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-File-Name'
   };
 }
 
@@ -627,6 +627,12 @@ function publicReq(r, me) {
   return { ...rest, likedByMe: likes.some(l => l.u === me), likeRoles: [...new Set(likes.map(l => l.role))] };
 }
 // Paylaşılan video parçaları: KV değer sınırı nedeniyle 8 MB'lık parçalar; oynatıcı için Range desteği
+const PROFILE_IDX = '__profiles__';
+const PROFILE_KEY = u => `__profile__:${u}`;
+const MECLIS_KEY = '__meclis__';
+const JOBS_KEY = '__jobs__';
+const DM_KEY = (a, b) => `__dm__:${[a, b].sort().join('|')}`;
+const DM_IDX = u => `__dmidx__:${u}`;
 const STORY_LIST = '__stories__';
 const STORY_CHUNK = 8 * 1024 * 1024;
 const STORY_TTL = 24 * 3600;
@@ -1018,6 +1024,14 @@ async function handle(request, env) {
     return json({ ok: true, token: await createToken(env, u), user: publicUser(u) });
   }
 
+  // ---- Profil fotoğrafları: <img> yetki başlığı gönderemediği için tahmin edilemez anahtarlı adres
+  if (path.startsWith('/pf/') && method === 'GET') {
+    const tok = path.slice(4).replace(/\.jpg$/, '');
+    if (!/^[0-9a-f]{24}$/.test(tok) || !env.VISIT_IMAGES) return new Response('not found', { status: 404, headers: corsHeaders() });
+    const buf = await env.VISIT_IMAGES.get('pf:' + tok, 'arrayBuffer');
+    if (!buf) return new Response('not found', { status: 404, headers: corsHeaders() });
+    return new Response(buf, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable', ...corsHeaders() } });
+  }
   // ---- Paylaşılan videolar (24 saat): oynatıcı Authorization gönderemediği için gizli anahtarlı adres ----
   if ((path.startsWith('/stories/v/') || path.startsWith('/stories/p/')) && (method === 'GET' || method === 'HEAD')) {
     const id = path.split('/')[3];
@@ -1105,6 +1119,196 @@ async function handle(request, env) {
       if (meta) { for (let c = 0; c < meta.chunks; c++) await env.SUBSCRIPTIONS.delete(`__story_chunk__:${meta.id}:${c}`); await env.SUBSCRIPTIONS.delete(`__story_poster__:${meta.id}`); }
       await putJson(env, STORY_LIST, all.filter(x => x.id !== d[1] && Date.parse(x.expiresAt) > Date.now()));
       return json({ ok: true });
+    }
+  }
+  // ================= Rehber, profil, CV
+  if (path === '/directory' && method === 'GET') {
+    const [users, idx, org] = await Promise.all([loadUsers(env), getJson(env, PROFILE_IDX, {}), getJson(env, K.org, null)]);
+    const base = url.origin;
+    return json({ ok: true, users: users.filter(u => !u.disabled).map(u => ({ username: u.username, name: u.name, group: u.group, groupLabel: GROUP_LABELS[u.group] || '', title: USER_TITLES[u.username] || '', hood: (u.neighborhoods || [])[0] || '', admin: ADMIN_USERNAMES.includes(u.username), photo: idx[u.username] && idx[u.username].p ? `${base}/pf/${idx[u.username].p}.jpg` : '', cv: !!(idx[u.username] && idx[u.username].cv) })) });
+  }
+  if (path === '/profile' && method === 'GET') {
+    const who = url.searchParams.get('u') || user.username;
+    const pr = await getJson(env, PROFILE_KEY(who), {});
+    const idx = await getJson(env, PROFILE_IDX, {});
+    const ent = idx[who] || {};
+    return json({ ok: true, profile: { username: who, about: pr.about || '', job: pr.job || '', education: pr.education || '', skills: pr.skills || '', photo: ent.p ? `${url.origin}/pf/${ent.p}.jpg` : '', cv: pr.cv ? { name: pr.cv.name, size: pr.cv.size, at: pr.cv.at } : null } });
+  }
+  if (path === '/profile' && method === 'PUT') {
+    const b = await body();
+    const pr = await getJson(env, PROFILE_KEY(user.username), {});
+    pr.about = clean(b.about, 1500); pr.job = clean(b.job, 120); pr.education = clean(b.education, 160); pr.skills = clean(b.skills, 400);
+    await putJson(env, PROFILE_KEY(user.username), pr);
+    return json({ ok: true });
+  }
+  if (path === '/profile/photo' && (method === 'PUT' || method === 'DELETE')) {
+    if (!env.VISIT_IMAGES) return json({ error: 'image_storage_missing' }, 503);
+    const idx = await getJson(env, PROFILE_IDX, {});
+    const ent = idx[user.username] || {};
+    if (ent.p) { try { await env.VISIT_IMAGES.delete('pf:' + ent.p); } catch (e) {} delete ent.p; }
+    if (method === 'PUT') {
+      const b = await body();
+      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.data || ''));
+      if (!m) return json({ error: 'bad_image' }, 400);
+      const bytes = base64UrlToBytes(m[1].replace(/=+$/, ''));
+      if (bytes.length > 400 * 1024) return json({ error: 'image_too_large' }, 413);
+      ent.p = bytesToHex(crypto.getRandomValues(new Uint8Array(12)));
+      await env.VISIT_IMAGES.put('pf:' + ent.p, bytes);
+    }
+    idx[user.username] = ent; await putJson(env, PROFILE_IDX, idx);
+    return json({ ok: true, photo: ent.p ? `${url.origin}/pf/${ent.p}.jpg` : '' });
+  }
+  if (path === '/profile/cv' && (method === 'PUT' || method === 'DELETE')) {
+    if (!env.VISIT_IMAGES) return json({ error: 'image_storage_missing' }, 503);
+    const pr = await getJson(env, PROFILE_KEY(user.username), {});
+    const idx = await getJson(env, PROFILE_IDX, {});
+    const ent = idx[user.username] || {};
+    if (method === 'DELETE') { try { await env.VISIT_IMAGES.delete('cv:' + user.username); } catch (e) {} delete pr.cv; delete ent.cv; }
+    else {
+      const type = String(request.headers.get('Content-Type') || '').split(';')[0];
+      const okTypes = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/jpeg', 'image/png'];
+      if (!okTypes.includes(type)) return json({ error: 'bad_type' }, 400);
+      const buf = await request.arrayBuffer();
+      if (!buf.byteLength || buf.byteLength > 6 * 1024 * 1024) return json({ error: 'file_too_large' }, 413);
+      let name = ''; try { name = decodeURIComponent(request.headers.get('X-File-Name') || ''); } catch (e) {}
+      await env.VISIT_IMAGES.put('cv:' + user.username, buf, { metadata: { type } });
+      pr.cv = { name: clean(name, 120) || 'CV', type, size: buf.byteLength, at: new Date().toISOString() }; ent.cv = true;
+    }
+    await putJson(env, PROFILE_KEY(user.username), pr); idx[user.username] = ent; await putJson(env, PROFILE_IDX, idx);
+    return json({ ok: true, cv: pr.cv || null });
+  }
+  if (path.startsWith('/profile/cv/') && method === 'GET') {
+    // CV: sahibi, yöneticiler ve kişinin başvurduğu ilanın sahibi indirebilir
+    const who = decodeURIComponent(path.slice(12));
+    let ok = admin || who === user.username;
+    if (!ok) { const jobs = await getJson(env, JOBS_KEY, []); ok = jobs.some(j => j.by === user.username && (j.applications || []).some(a => a.u === who)); }
+    if (!ok) return json({ error: 'forbidden' }, 403);
+    const pr = await getJson(env, PROFILE_KEY(who), {});
+    const buf = pr.cv && await env.VISIT_IMAGES.get('cv:' + who, 'arrayBuffer');
+    if (!buf) return json({ error: 'not_found' }, 404);
+    return new Response(buf, { headers: { 'Content-Type': pr.cv.type || 'application/octet-stream', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(pr.cv.name || 'CV')}`, ...corsHeaders() } });
+  }
+
+  // ================= Meclis üyeleri
+  if (path === '/meclis' && method === 'GET') return json({ ok: true, members: await getJson(env, MECLIS_KEY, []) });
+  if (path === '/meclis' && (method === 'POST' || method === 'PUT' || method === 'DELETE')) {
+    const denied = requireAdmin(); if (denied) return denied;
+    const b = await body();
+    const list = await getJson(env, MECLIS_KEY, []);
+    if (method === 'DELETE') { await putJson(env, MECLIS_KEY, list.filter(x => x.id !== b.id)); return json({ ok: true }); }
+    const item = { id: method === 'PUT' ? String(b.id || '') : crypto.randomUUID(), name: clean(b.name, 80), phone: clean(b.phone, 20).replace(/[^\d+ ]/g, ''), body: clean(b.body, 60) || 'Belediye Meclisi', title: clean(b.title, 80), hood: clean(b.hood, 80), order: Number(b.order) || 0 };
+    if (!item.name) return json({ error: 'name_required' }, 400);
+    if (method === 'PUT') { const i = list.findIndex(x => x.id === item.id); if (i < 0) return json({ error: 'not_found' }, 404); list[i] = item; } else list.push(item);
+    await putJson(env, MECLIS_KEY, list);
+    return json({ ok: true, item });
+  }
+
+  // ================= İnsan Kaynakları (iş ilanları)
+  if (path === '/jobs' && method === 'GET') {
+    const jobs = await getJson(env, JOBS_KEY, []);
+    const visible = jobs.filter(j => admin || j.status === 'active' || j.by === user.username);
+    return json({ ok: true, jobs: visible.map(j => ({ ...j, applications: (admin || j.by === user.username) ? (j.applications || []) : undefined, applied: (j.applications || []).some(a => a.u === user.username), appCount: (j.applications || []).length })) });
+  }
+  if (path === '/jobs' && method === 'POST') {
+    const b = await body();
+    const job = { id: crypto.randomUUID(), title: clean(b.title, 120), company: clean(b.company, 120), location: clean(b.location, 120), type: clean(b.type, 40), salary: clean(b.salary, 80), description: clean(b.description, 4000), contact: clean(b.contact, 160), deadline: /^\d{4}-\d{2}-\d{2}$/.test(String(b.deadline || '')) ? b.deadline : '', by: user.username, byName: user.name, createdAt: new Date().toISOString(), status: admin ? 'active' : 'pending', applications: [] };
+    if (!job.title || !job.description) return json({ error: 'title_required' }, 400);
+    const jobs = await getJson(env, JOBS_KEY, []); jobs.unshift(job); await putJson(env, JOBS_KEY, jobs.slice(0, 500));
+    if (!admin) { try { await pushToUsers(env, ADMIN_USERNAMES, { title: '💼 Onay bekleyen iş ilanı', body: `${user.name}: ${job.title}`, url: './?ac=ik' }); } catch (e) {} }
+    return json({ ok: true, job });
+  }
+  {
+    const m = /^\/jobs\/([0-9a-f-]{36})(?:\/(approve|close|apply|reopen))?$/.exec(path);
+    if (m) {
+      const jobs = await getJson(env, JOBS_KEY, []);
+      const j = jobs.find(x => x.id === m[1]);
+      if (!j) return json({ error: 'not_found' }, 404);
+      const owner = j.by === user.username;
+      const act = m[2];
+      if (act === 'approve' && method === 'POST') {
+        if (!admin) return json({ error: 'forbidden' }, 403);
+        j.status = 'active'; j.approvedBy = user.name; j.approvedAt = new Date().toISOString();
+        await putJson(env, JOBS_KEY, jobs);
+        try { await pushToUsers(env, [j.by].filter(u => u !== user.username), { title: '💼 İlanınız yayında', body: j.title, url: './?ac=ik' }); } catch (e) {}
+        return json({ ok: true });
+      }
+      if ((act === 'close' || act === 'reopen') && method === 'POST') {
+        if (!(admin || owner)) return json({ error: 'forbidden' }, 403);
+        j.status = act === 'close' ? 'closed' : (admin ? 'active' : 'pending');
+        await putJson(env, JOBS_KEY, jobs); return json({ ok: true });
+      }
+      if (act === 'apply' && method === 'POST') {
+        if (j.status !== 'active') return json({ error: 'not_active' }, 400);
+        if (owner) return json({ error: 'own_job' }, 400);
+        const b = await body();
+        j.applications = j.applications || [];
+        const i = j.applications.findIndex(a => a.u === user.username);
+        if (b.withdraw) { if (i >= 0) j.applications.splice(i, 1); await putJson(env, JOBS_KEY, jobs); return json({ ok: true, applied: false }); }
+        const pr = await getJson(env, PROFILE_KEY(user.username), {});
+        const app = { u: user.username, name: user.name, note: clean(b.note, 1000), phone: clean(b.phone, 20), cv: !!pr.cv, at: new Date().toISOString() };
+        if (i >= 0) j.applications[i] = app; else j.applications.push(app);
+        await putJson(env, JOBS_KEY, jobs);
+        if (i < 0) { try { await pushToUsers(env, [...new Set([j.by, ...ADMIN_USERNAMES])].filter(u => u !== user.username), { title: '💼 Yeni başvuru', body: `${user.name} → ${j.title}`, url: './?ac=ik' }); } catch (e) {} }
+        return json({ ok: true, applied: true });
+      }
+      if (!act && method === 'PUT') {
+        if (!(admin || owner)) return json({ error: 'forbidden' }, 403);
+        const b = await body();
+        for (const [k, n] of [['title', 120], ['company', 120], ['location', 120], ['type', 40], ['salary', 80], ['description', 4000], ['contact', 160]]) if (b[k] !== undefined) j[k] = clean(b[k], n);
+        if (b.deadline !== undefined) j.deadline = /^\d{4}-\d{2}-\d{2}$/.test(String(b.deadline || '')) ? b.deadline : '';
+        if (!admin && j.status === 'active') j.status = 'pending';
+        j.editedAt = new Date().toISOString();
+        await putJson(env, JOBS_KEY, jobs); return json({ ok: true });
+      }
+      if (!act && method === 'DELETE') {
+        if (!(admin || owner)) return json({ error: 'forbidden' }, 403);
+        await putJson(env, JOBS_KEY, jobs.filter(x => x.id !== j.id)); return json({ ok: true });
+      }
+    }
+  }
+
+  // ================= Mesajlaşma (birebir)
+  if (path === '/dm' && method === 'GET') {
+    const idx = await getJson(env, DM_IDX(user.username), {});
+    const list = Object.entries(idx).map(([peer, v]) => ({ peer, ...v })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    return json({ ok: true, threads: list, unread: list.reduce((a, x) => a + (x.unread || 0), 0) });
+  }
+  {
+    const m = /^\/dm\/([^/]+)$/.exec(path);
+    if (m) {
+      const peer = decodeURIComponent(m[1]);
+      if (peer === user.username) return json({ error: 'self' }, 400);
+      const key = DM_KEY(user.username, peer);
+      if (method === 'GET') {
+        const msgs = await getJson(env, key, []);
+        const idx = await getJson(env, DM_IDX(user.username), {});
+        if (idx[peer] && idx[peer].unread) { idx[peer].unread = 0; await putJson(env, DM_IDX(user.username), idx); }
+        // karşı tarafın okuma zamanı (görüldü bilgisi)
+        const pidx = await getJson(env, DM_IDX(peer), {});
+        const seenAt = pidx[user.username] && pidx[user.username].readAt || '';
+        if (idx[peer]) { idx[peer].readAt = new Date().toISOString(); await putJson(env, DM_IDX(user.username), idx); }
+        return json({ ok: true, messages: msgs.slice(-300), peerReadAt: seenAt });
+      }
+      if (method === 'POST') {
+        const b = await body();
+        const text = clean(b.text, 2000);
+        if (!text) return json({ error: 'text_required' }, 400);
+        const users = await loadUsers(env);
+        const pu = users.find(u => u.username === peer && !u.disabled);
+        if (!pu) return json({ error: 'not_found' }, 404);
+        const msg = { id: crypto.randomUUID(), f: user.username, text, at: new Date().toISOString() };
+        const msgs = await getJson(env, key, []); msgs.push(msg); await putJson(env, key, msgs.slice(-1000));
+        const preview = text.length > 80 ? text.slice(0, 80) + '…' : text;
+        const mine = await getJson(env, DM_IDX(user.username), {});
+        mine[peer] = { name: pu.name, last: preview, lastFrom: user.username, at: msg.at, unread: 0, readAt: msg.at };
+        await putJson(env, DM_IDX(user.username), mine);
+        const theirs = await getJson(env, DM_IDX(peer), {});
+        const prev = theirs[user.username] || {};
+        theirs[user.username] = { name: user.name, last: preview, lastFrom: user.username, at: msg.at, unread: (prev.unread || 0) + 1, readAt: prev.readAt || '' };
+        await putJson(env, DM_IDX(peer), theirs);
+        try { await pushToUsers(env, [peer], { title: `💬 ${user.name}`, body: preview, url: `./?ac=mesaj&u=${encodeURIComponent(user.username)}`, tag: 'dm-' + user.username }); } catch (e) {}
+        return json({ ok: true, message: msg });
+      }
     }
   }
   if (path === '/auth/me' && method === 'GET') return json({ ok: true, user: publicUser(user) });
@@ -1500,6 +1704,41 @@ async function handle(request, env) {
     const got = await env.VISIT_IMAGES.getWithMetadata(`img:${rid}:${Number(nStr) || 0}`, 'arrayBuffer');
     if (!got || !got.value) return json({ error: 'not_found' }, 404);
     return new Response(got.value, { headers: { 'Content-Type': (got.metadata && got.metadata.type) || 'image/jpeg', 'Cache-Control': 'private, max-age=86400', ...corsHeaders() } });
+  }
+  // Talep düzenleme: talep sahibi (ve yöneticiler) metni, türü, ziyaret mahallesi/tarihini düzeltebilir; fotoğraf ekleyip kaldırabilir
+  if (/^\/requests\/[^/]+\/edit$/.test(path) && method === 'POST') {
+    const id = decodeURIComponent(path.split('/')[2]);
+    const b = await body();
+    const requests = await getJson(env, K.requests, []);
+    const r = requests.find(x => x.id === id);
+    if (!r) return json({ error: 'not_found' }, 404);
+    if (!(admin || r.username === user.username)) return json({ error: 'forbidden' }, 403);
+    if (b.text !== undefined) { const t = clean(b.text, 3000); if (!t) return json({ error: 'text_required' }, 400); r.text = t; }
+    if (b.category !== undefined) r.category = clean(b.category, 40) || r.category;
+    if (r.category === 'Mahalle Ziyareti' && b.visit && typeof b.visit === 'object') {
+      r.visit = { neighborhood: clean(b.visit.neighborhood, 80) || (r.visit && r.visit.neighborhood) || '', date: /^\d{4}-\d{2}-\d{2}$/.test(String(b.visit.date || '')) ? b.visit.date : ((r.visit && r.visit.date) || '') };
+      if (r.visit.neighborhood) r.neighborhood = r.visit.neighborhood;
+    }
+    r.images = r.images || [];
+    const rm = Array.isArray(b.removeImages) ? b.removeImages.map(Number) : [];
+    for (const n of rm) { if (r.images.some(m => m.n === n)) { try { await env.VISIT_IMAGES.delete(`img:${r.id}:${n}`); } catch (e) {} } }
+    r.images = r.images.filter(m => !rm.includes(m.n));
+    const add = Array.isArray(b.addImages) ? b.addImages : [];
+    if (r.images.length + add.length > MAX_VISIT_IMAGES) return json({ error: 'too_many_images' }, 400);
+    if (add.length && !env.VISIT_IMAGES) return json({ error: 'image_storage_missing' }, 503);
+    let next = r.images.reduce((a, m) => Math.max(a, m.n + 1), 0);
+    for (const d of add) {
+      const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(d || ''));
+      if (!m) return json({ error: 'bad_image' }, 400);
+      const bytes = base64UrlToBytes(m[2].replace(/=+$/, ''));
+      if (bytes.length > 2.5 * 1024 * 1024) return json({ error: 'image_too_large' }, 413);
+      await env.VISIT_IMAGES.put(`img:${r.id}:${next}`, bytes, { metadata: { type: 'image/' + m[1], username: r.username } });
+      r.images.push({ n: next, size: bytes.length }); next++;
+    }
+    if (!r.images.length) delete r.images;
+    r.editedAt = new Date().toISOString(); r.editedBy = user.name;
+    await putJson(env, K.requests, requests);
+    return json({ ok: true, request: publicReq(r, user.username) });
   }
   if (path.startsWith('/requests/') && (method === 'PUT' || method === 'DELETE')) {
     const id = decodeURIComponent(path.slice('/requests/'.length));
