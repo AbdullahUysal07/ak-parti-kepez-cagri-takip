@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.05-3">
+  <meta name="app-version" content="2026.12.05-4">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -834,6 +834,13 @@
       .dm-clear{margin-left:auto;width:auto;min-height:34px;padding:0 10px;border-radius:9px;background:#fff;border:1px solid #fecaca;color:#b91c1c;font-size:.8rem;font-weight:700}
     .dm-msg.me{align-items:center;gap:6px}.dm-msg[data-dm-msg] .dm-bub{cursor:pointer}.dm-del{display:none;width:auto;min-height:28px;padding:0 9px;border-radius:99px;border:0;background:#fee2e2;color:#b91c1c;font-size:.75rem;font-weight:700}.dm-msg.sel .dm-del{display:inline-block}.dm-msg.sel .dm-bub{outline:2px solid #fca5a5}
     @media (hover:hover){.dm-msg[data-dm-msg]:hover .dm-del{display:inline-block}}
+      .back-btn{display:none}
+    @media (max-width:900px){
+      .back-btn{width:42px;height:46px;padding:0;margin-right:-4px;display:grid;place-items:center;border:0;background:transparent;color:#fff;flex:0 0 auto;border-radius:12px}
+      .back-btn[hidden]{display:none}.back-btn svg{width:26px;height:26px}.back-btn:active{background:rgba(255,255,255,.15)}
+      body.can-back .brand-lockup .logo{display:none}
+      body.can-back #dmBack{display:none}
+    }
   </style>
 </head>
 <body class="locked">
@@ -851,7 +858,7 @@
     </form>
   </div>
   <div class="app">
-    <header><div class="brand-lockup"><button id="menuBtn" class="menu-btn" aria-label="Menüyü aç"><span></span></button><img class="logo" src="assets/logo.png" alt="AK Parti Kepez İlçe Başkanlığı logosu"><div><h1>AK Parti Kepez İlçe Başkanlığı</h1><div class="sub">Üye çağrı ve mahalle takip ekranı</div></div></div><button id="exportBtn" class="secondary">Logları İndir</button></header>
+    <header><div class="brand-lockup"><button id="backBtn" class="back-btn" type="button" aria-label="Geri" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button id="menuBtn" class="menu-btn" aria-label="Menüyü aç"><span></span></button><img class="logo" src="assets/logo.png" alt="AK Parti Kepez İlçe Başkanlığı logosu"><div><h1>AK Parti Kepez İlçe Başkanlığı</h1><div class="sub">Üye çağrı ve mahalle takip ekranı</div></div></div><button id="exportBtn" class="secondary">Logları İndir</button></header>
     <aside id="drawer" class="drawer" aria-hidden="true">
       <div class="drawer-panel">
         <div class="drawer-head"><div class="drawer-user" data-mode="profile" role="button" title="Profilim" style="cursor:pointer"><div class="drawer-avatar" id="drawerAvatar">AK</div><div><strong id="drawerName">Menü</strong><span id="drawerRole"></span></div></div><button id="closeMenuBtn" class="drawer-close" type="button" aria-label="Menüyü kapat"><svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
@@ -1103,7 +1110,22 @@
 
     // ------------------------------------------------------------------ mod / görünüm
     function setBodyMode(...modes){['home-mode','auto-mode','admin-mode','analysis-mode','board-mode'].forEach(c=>document.body.classList.toggle(c,modes.includes(c)));}
+    // ---- Geri gezinme: ekran geçmişi (Instagram'daki gibi geri düğmesi + telefonun geri hareketi)
+    const NAV=[]; let navRestoring=false, ignorePops=0;
+    const navSnap=()=>({mode:state.mode,adminTab:state.adminTab,dmPeer:state.dmPeer||null,profileUser:state.profileUser||null,nb:state.selectedLeaderNeighborhood||null,memberTab:state.memberTab});
+    function navPush(){if(navRestoring||!state.user)return; NAV.push(navSnap()); if(NAV.length>40)NAV.shift(); try{history.pushState({app:NAV.length},'');}catch(e){} updateBackBtn();}
+    function subBack(){if(state.mode==='messages'&&state.dmPeer){state.dmPeer=null; state.dmMsgs=null; loadDmIndex().then(()=>{if(state.mode==='messages')renderMessages();}); return true;}
+      if(state.mode==='leaders'&&state.selectedLeaderNeighborhood&&!NAV.length){state.selectedLeaderNeighborhood=null; state.selectedLeader=null; render(); return true;} return false;}
+    function goBack(fromPop){if(document.querySelector('.vv-modal,.story-view')){const m=document.querySelector('.vv-modal,.story-view'); m.remove(); updateBackBtn(); return;} if($('drawer').classList.contains('open')){closeDrawer(); return;}
+      const prev=NAV.pop(); if(!prev){if(subBack()){updateBackBtn(); return;} if(state.mode!=='home'){navRestoring=true; setMode('home'); navRestoring=false;} updateBackBtn(); return;}
+      if(!fromPop){ignorePops++; try{history.back();}catch(e){ignorePops--;}}
+      navRestoring=true; state.adminTab=prev.adminTab; state.memberTab=prev.memberTab; state.selectedLeaderNeighborhood=prev.nb; state.profileUser=prev.profileUser; if(prev.mode==='messages'){if(prev.dmPeer){state.dmGoto=prev.dmPeer;} else state.dmPeer=null;}
+      if(prev.mode===state.mode&&prev.mode==='messages'){state.dmPeer=prev.dmPeer; state.dmMsgs=null; renderMessages();} else setMode(prev.mode);
+      navRestoring=false; updateBackBtn();}
+    function updateBackBtn(){const b=$('backBtn'); if(!b)return; const show=!!state.user&&(NAV.length>0||state.mode!=='home'||(state.mode==='messages'&&!!state.dmPeer)); b.hidden=!show; document.body.classList.toggle('can-back',show);}
+    window.addEventListener('popstate',()=>{if(ignorePops>0){ignorePops--; return;} if(state.user)goBack(true);});
     function setMode(mode){
+      if(state.user&&mode!==state.mode&&!navRestoring)navPush();
       closeDrawer();
       if(mode==='logs'){mode='admin'; state.adminTab='loglar';}
       if(mode==='requests'&&isAdmin()){mode='admin'; state.adminTab='talepler';}
@@ -1145,7 +1167,7 @@
         ${mine?`<form id="pfForm" class="pf-form"><div class="grid2"><div class="field"><label>Meslek / Görev</label><input name="job" value="${esc(p.job)}" placeholder="Ör. İnşaat mühendisi"></div><div class="field"><label>Eğitim</label><input name="education" value="${esc(p.education)}" placeholder="Ör. Akdeniz Üniversitesi – İşletme"></div></div><div class="field"><label>Yetenekler / İlgi alanları</label><input name="skills" value="${esc(p.skills)}" placeholder="Ör. Sosyal medya, muhasebe, organizasyon"></div><div class="field"><label>Hakkımda</label><textarea name="about" rows="4" placeholder="Kısaca kendinizi tanıtın">${esc(p.about)}</textarea></div><button type="submit">Kaydet</button></form>`:`<div class="pf-view">${p.job?`<div><b>Meslek / Görev</b><span>${esc(p.job)}</span></div>`:''}${p.education?`<div><b>Eğitim</b><span>${esc(p.education)}</span></div>`:''}${p.skills?`<div><b>Yetenekler</b><span>${esc(p.skills)}</span></div>`:''}${p.about?`<div><b>Hakkında</b><span>${esc(p.about)}</span></div>`:''}${!(p.job||p.education||p.skills||p.about)?'<div class="small">Profil bilgisi girilmemiş.</div>':''}</div>`}
         ${(mine||isAdmin())?`<section class="admin-section"><div class="admin-section-head"><h3>Özgeçmiş (CV)</h3></div>${cvBox}${mine?`<label class="bv-pick pf-cvup">📎 ${p.cv?'Yeni CV yükle':'CV yükle'} (PDF, Word veya fotoğraf, en fazla 6 MB)<input type="file" id="pfCv" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png" hidden></label><p class="small">CV'nizi yalnızca siz, İlçe Başkanlığı ve başvurduğunuz iş ilanlarının sahipleri görebilir.</p>`:''}</section>`:''}
         ${mine?'':`<p class="small"><button type="button" class="link-btn" id="pfBack">‹ Geri</button></p>`}</div>`;
-      if(!mine){const b=$('pfBack'); if(b)b.onclick=()=>{state.profileUser=null; setMode(state.profileFrom||'messages');}; return;}
+      if(!mine){const b=$('pfBack'); if(b)b.onclick=()=>goBack(); return;}
       $('pfForm').onsubmit=async e=>{e.preventDefault(); const f=new FormData(e.target); try{await api('/profile',{method:'PUT',json:Object.fromEntries(f.entries())}); toast('Profil kaydedildi.');}catch(err){toast('Kaydedilemedi.');}};
       $('pfPhoto').onchange=async e=>{const f=e.target.files[0]; if(!f)return; try{const data=await squarePhoto(f,480); const d=await api('/profile/photo',{method:'PUT',json:{data}}); state.myPhoto=d.photo; updateDrawerAvatar(); await loadDirectory(true); toast('Profil fotoğrafı güncellendi.'); renderProfile();}catch(err){toast('Fotoğraf yüklenemedi.');}};
       const pd=$('pfPhotoDel'); if(pd)pd.onclick=async()=>{if(!confirm('Profil fotoğrafı kaldırılsın mı?'))return; await api('/profile/photo',{method:'DELETE'}); state.myPhoto=''; const el=$('drawerAvatar'); if(el)el.textContent=state.user.name.split(/\s+/).slice(0,2).map(x=>x[0]).join(''); await loadDirectory(true); renderProfile();};
@@ -1233,21 +1255,21 @@
         ${q?`<div class="dm-list">${people.map(u=>`<button type="button" class="dm-row" data-dm-open="${esc(u.username)}">${avatarHtml(u,44)}<span class="dm-txt"><b>${esc(displayName(u.name))}</b><small>${esc(userLabel(u))}${u.hood&&!/Mahalle/.test(userLabel(u))?' • '+esc(hoodShort(u.hood)):''}</small></span></button>`).join('')||'<div class="empty small-empty">Kişi bulunamadı.</div>'}</div>`:
         `<div class="dm-list">${threads.map(t=>{const u=dirUser(t.peer)||{name:t.name,username:t.peer}; return `<button type="button" class="dm-row ${t.unread?'unread':''}" data-dm-open="${esc(t.peer)}">${avatarHtml(u,48)}<span class="dm-txt"><b>${esc(displayName(u.name))}</b><small>${t.lastFrom===state.user.username?'Siz: ':''}${esc(t.last)}</small></span><span class="dm-meta"><small>${esc(dmTime(t.at))}</small>${t.unread?`<span class="nav-badge">${t.unread}</span>`:''}</span></button>`;}).join('')||'<div class="empty">Henüz mesajınız yok. Yukarıdan bir kişi arayarak yazışma başlatabilirsiniz.</div>'}</div>`}</div>`;
       const s=$('dmSearch'); s.oninput=()=>{state.dmQ=s.value; const pos=s.selectionStart; renderMessages().then(()=>{const n=$('dmSearch'); if(n){n.focus(); n.setSelectionRange(pos,pos);}});};}
-    async function openDm(peer){state.dmPeer=peer; state.dmQ=''; state.dmMsgs=null; if(state.mode!=='messages'){state.dmFromOpen=true; setMode('messages');} else renderMessages(); dmPoll();}
+    async function openDm(peer){if(state.mode==='messages'&&!navRestoring)navPush(); state.dmPeer=peer; state.dmQ=''; state.dmMsgs=null; if(state.mode!=='messages'){state.dmFromOpen=true; setMode('messages');} else renderMessages(); dmPoll(); updateBackBtn();}
     async function refreshDmThread(poll){const peer=state.dmPeer; if(!peer)return; try{const d=await api('/dm/'+encodeURIComponent(peer)); if(state.dmPeer!==peer)return; const changed=!state.dmMsgs||d.messages.length!==state.dmMsgs.length||d.peerReadAt!==state.dmPeerRead; state.dmMsgs=d.messages; state.dmPeerRead=d.peerReadAt; if(changed&&state.mode==='messages')drawDmMsgs(); if(!poll)loadDmIndex();}catch(e){}}
     function drawDmMsgs(){const box=$('dmMsgs'); if(!box)return; const atBottom=box.scrollHeight-box.scrollTop-box.clientHeight<80; const me=state.user.username; let lastDay=''; const msgs=state.dmMsgs||[]; const lastMine=[...msgs].reverse().find(m=>m.f===me);
       box.innerHTML=msgs.map(m=>{const day=new Date(m.at).toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'long'}); const sep=day!==lastDay?`<div class="dm-day">${esc(day)}</div>`:''; lastDay=day; const mine=m.f===me; const seen=mine&&lastMine&&m.id===lastMine.id&&state.dmPeerRead&&state.dmPeerRead>=m.at; return `${sep}<div class="dm-msg ${mine?'me':'them'}" ${mine&&!String(m.id).startsWith('tmp')?`data-dm-msg="${esc(m.id)}"`:''}>${mine&&!String(m.id).startsWith('tmp')?`<button type="button" class="dm-del" data-dm-del="${esc(m.id)}" title="Mesajı sil">🗑 Sil</button>`:''}<div class="dm-bub">${esc(m.text).replace(/\n/g,'<br>')}<span class="dm-t">${new Date(m.at).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})}${mine?(seen?' ✓✓':' ✓'):''}</span></div></div>`;}).join('')||'<div class="empty small-empty">İlk mesajı siz yazın.</div>';
       if(atBottom||!box.dataset.init){box.scrollTop=box.scrollHeight; box.dataset.init='1';}}
     async function renderDmThread(){const peer=state.dmPeer; const u=dirUser(peer)||{name:(state.dmThreads||[]).find(t=>t.peer===peer)?.name||peer,username:peer};
       $('detail').innerHTML=`<div class="admin-shell dm-thread"><div class="dm-top"><button type="button" class="link-btn" id="dmBack">‹</button><button type="button" class="dm-peer" data-prof-open="${esc(peer)}">${avatarHtml(u,40)}<span><b>${esc(displayName(u.name))}</b><small>${esc(userLabel(u))}</small></span></button><button type="button" class="dm-clear" id="dmClear" title="Sohbeti sil">🗑 Sohbeti sil</button></div><div id="dmMsgs" class="dm-msgs"><div class="empty small-empty">Yükleniyor…</div></div><form id="dmForm" class="dm-form"><textarea id="dmText" rows="1" placeholder="Mesaj yazın…" maxlength="2000"></textarea><button type="submit" aria-label="Gönder">➤</button></form></div>`;
-      $('dmBack').onclick=()=>{state.dmPeer=null; state.dmMsgs=null; loadDmIndex().then(renderMessages);};
+      $('dmBack').onclick=()=>goBack();
       $('dmClear').onclick=async()=>{if(!confirm('Bu sohbet sizin ekranınızdan silinsin mi? Karşı taraftaki mesajlar silinmez.'))return; try{await api('/dm/'+encodeURIComponent(peer),{method:'DELETE'}); state.dmPeer=null; state.dmMsgs=null; await loadDmIndex(); renderMessages(); toast('Sohbet silindi.');}catch(e){toast('Silinemedi.');}};
       $('dmMsgs').onclick=async e=>{const del=e.target.closest('[data-dm-del]'); if(del){if(!confirm('Mesaj iki taraftan da silinsin mi?'))return; const id=del.dataset.dmDel; try{await api('/dm/'+encodeURIComponent(peer)+'/'+id,{method:'DELETE'}); state.dmMsgs=(state.dmMsgs||[]).filter(m=>m.id!==id); drawDmMsgs(); toast('Mesaj silindi.');}catch(err){toast('Silinemedi.');} return;} const row=e.target.closest('[data-dm-msg]'); document.querySelectorAll('.dm-msg.sel').forEach(r=>{if(r!==row)r.classList.remove('sel');}); if(row)row.classList.toggle('sel');};
       const ta=$('dmText'); ta.oninput=()=>{ta.style.height='auto'; ta.style.height=Math.min(140,ta.scrollHeight)+'px';}; ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!/Mobi|Android|iPhone/i.test(navigator.userAgent)){e.preventDefault(); $('dmForm').requestSubmit();}};
       $('dmForm').onsubmit=async e=>{e.preventDefault(); const text=ta.value.trim(); if(!text)return; ta.value=''; ta.style.height='auto'; const tmp={id:'tmp'+Date.now(),f:state.user.username,text,at:new Date().toISOString()}; state.dmMsgs=[...(state.dmMsgs||[]),tmp]; drawDmMsgs(); $('dmMsgs').scrollTop=1e9; try{const d=await api('/dm/'+encodeURIComponent(peer),{method:'POST',json:{text}}); state.dmMsgs=state.dmMsgs.map(m=>m.id===tmp.id?d.message:m); drawDmMsgs();}catch(err){state.dmMsgs=state.dmMsgs.filter(m=>m.id!==tmp.id); drawDmMsgs(); ta.value=text; toast('Mesaj gönderilemedi.');}};
       if(state.dmMsgs)drawDmMsgs(); await refreshDmThread(); drawDmMsgs(); dmPoll();}
     function render(){
-      if(!state.user)return;
+      if(!state.user)return; updateBackBtn();
       document.body.classList.toggle('hide-toolbar',!(state.mode==='auto'||(state.mode==='list'&&(state.memberTab==='members'||state.memberTab==='mine'))));
       $('printListBtn').hidden=!(state.mode==='list'&&(state.memberTab==='members'||state.memberTab==='mine'));
       // Excel yükleme ekranındayken arka plan yenilemeleri seçilen dosyayı/ilerlemeyi silmesin
@@ -2399,6 +2421,7 @@ Ziyaretlerimizden derlediğimiz kısa videomuzu izleyin. Devamı gelecek…`;}
     function setupPullRefresh(){let startY=0,tracking=false,ready=false; const indicator=$('pullRefresh'); window.addEventListener('touchstart',e=>{if(window.scrollY>0||document.body.classList.contains('locked'))return; startY=e.touches[0].clientY; tracking=true; ready=false;},{passive:true}); window.addEventListener('touchmove',e=>{if(!tracking)return; const diff=e.touches[0].clientY-startY; if(diff>70){ready=true; indicator.classList.add('show');} else if(diff<20){ready=false; indicator.classList.remove('show');}},{passive:true}); window.addEventListener('touchend',()=>{if(!tracking)return; tracking=false; indicator.classList.remove('show'); if(ready)refreshApp();},{passive:true});}
 
     // ------------------------------------------------------------------ olaylar
+    $('backBtn').onclick=()=>goBack();
     $('menuBtn').onclick=()=>{updateDrawer(); $('drawer').classList.add('open'); $('drawer').setAttribute('aria-hidden','false');};
     $('closeMenuBtn').onclick=closeDrawer;
     $('drawer').onclick=e=>{if(e.target.id==='drawer') closeDrawer(); if(e.target.closest('summary'))return; const mode=e.target.closest('[data-mode]'); if(mode){if(mode.dataset.mode==='profile')state.profileUser=null; if(mode.dataset.mode==='messages')state.dmPeer=null; setMode(mode.dataset.mode);}};
