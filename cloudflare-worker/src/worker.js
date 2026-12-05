@@ -1237,6 +1237,8 @@ async function handle(request, env) {
       MECLIS_SEED.forEach(([name, region], i) => { if (!has.has(normalizeName(name))) list.push({ id: crypto.randomUUID(), name, phone: '', body: 'Belediye Meclisi', title: '', hood: '', region, order: i + 1 }); });
       await putJson(env, MECLIS_KEY, list); await env.SUBSCRIPTIONS.put('__meclis_seed__', '1');
     }
+    // Mahalle başkanları meclis üyelerinin yalnızca isimlerini görür, telefonlarını göremez
+    if (!admin && user.group === 'mahalle') return json({ ok: true, members: list.map(({ phone, ...m }) => m), phonesHidden: true });
     return json({ ok: true, members: list });
   }
   if (path === '/meclis' && (method === 'POST' || method === 'PUT' || method === 'DELETE')) {
