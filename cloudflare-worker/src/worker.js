@@ -1339,8 +1339,26 @@ async function handle(request, env) {
   // ================= Mesajlaşma (birebir)
   if (path === '/dm' && method === 'GET') {
     const idx = await getJson(env, DM_IDX(user.username), {});
-    const list = Object.entries(idx).map(([peer, v]) => ({ peer, ...v })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const list = Object.entries(idx).filter(([, v]) => !v.hidden).map(([peer, v]) => ({ peer, ...v })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
     return json({ ok: true, threads: list, unread: list.reduce((a, x) => a + (x.unread || 0), 0) });
+  }
+  {
+    // Tek mesajı herkesten sil (yalnızca gönderen)
+    const dm = /^\/dm\/([^/]+)\/([0-9a-f-]{36})$/.exec(path);
+    if (dm && method === 'DELETE') {
+      const peer = decodeURIComponent(dm[1]); const key = DM_KEY(user.username, peer);
+      const msgs = await getJson(env, key, []);
+      const i = msgs.findIndex(x => x.id === dm[2]);
+      if (i < 0) return json({ error: 'not_found' }, 404);
+      if (msgs[i].f !== user.username && !admin) return json({ error: 'forbidden' }, 403);
+      msgs.splice(i, 1); await putJson(env, key, msgs);
+      const last = msgs[msgs.length - 1];
+      for (const [owner, other] of [[user.username, peer], [peer, user.username]]) {
+        const ix = await getJson(env, DM_IDX(owner), {});
+        if (ix[other]) { ix[other].last = last ? (last.text.length > 80 ? last.text.slice(0, 80) + '…' : last.text) : 'Mesaj silindi'; ix[other].lastFrom = last ? last.f : ''; if (owner === peer && ix[other].unread) ix[other].unread = Math.max(0, ix[other].unread - 1); await putJson(env, DM_IDX(owner), ix); }
+      }
+      return json({ ok: true });
+    }
   }
   {
     const m = /^\/dm\/([^/]+)$/.exec(path);
@@ -1349,14 +1367,22 @@ async function handle(request, env) {
       if (peer === user.username) return json({ error: 'self' }, 400);
       const key = DM_KEY(user.username, peer);
       if (method === 'GET') {
-        const msgs = await getJson(env, key, []);
         const idx = await getJson(env, DM_IDX(user.username), {});
+        const cleared = (idx[peer] && idx[peer].clearedAt) || '';
+        const msgs = (await getJson(env, key, [])).filter(m => !cleared || m.at > cleared);
         if (idx[peer] && idx[peer].unread) { idx[peer].unread = 0; await putJson(env, DM_IDX(user.username), idx); }
         // karşı tarafın okuma zamanı (görüldü bilgisi)
         const pidx = await getJson(env, DM_IDX(peer), {});
         const seenAt = pidx[user.username] && pidx[user.username].readAt || '';
         if (idx[peer]) { idx[peer].readAt = new Date().toISOString(); await putJson(env, DM_IDX(user.username), idx); }
         return json({ ok: true, messages: msgs.slice(-300), peerReadAt: seenAt });
+      }
+      if (method === 'DELETE') {
+        // Sohbeti yalnızca kendinden sil: o ana kadarki mesajlar artık sana gösterilmez
+        const idx = await getJson(env, DM_IDX(user.username), {});
+        idx[peer] = { ...(idx[peer] || {}), hidden: true, unread: 0, clearedAt: new Date().toISOString() };
+        await putJson(env, DM_IDX(user.username), idx);
+        return json({ ok: true });
       }
       if (method === 'POST') {
         const b = await body();
@@ -1369,11 +1395,11 @@ async function handle(request, env) {
         const msgs = await getJson(env, key, []); msgs.push(msg); await putJson(env, key, msgs.slice(-1000));
         const preview = text.length > 80 ? text.slice(0, 80) + '…' : text;
         const mine = await getJson(env, DM_IDX(user.username), {});
-        mine[peer] = { name: pu.name, last: preview, lastFrom: user.username, at: msg.at, unread: 0, readAt: msg.at };
+        mine[peer] = { name: pu.name, last: preview, lastFrom: user.username, at: msg.at, unread: 0, readAt: msg.at, clearedAt: (mine[peer] && mine[peer].clearedAt) || '' };
         await putJson(env, DM_IDX(user.username), mine);
         const theirs = await getJson(env, DM_IDX(peer), {});
         const prev = theirs[user.username] || {};
-        theirs[user.username] = { name: user.name, last: preview, lastFrom: user.username, at: msg.at, unread: (prev.unread || 0) + 1, readAt: prev.readAt || '' };
+        theirs[user.username] = { name: user.name, last: preview, lastFrom: user.username, at: msg.at, unread: (prev.unread || 0) + 1, readAt: prev.readAt || '', clearedAt: prev.clearedAt || '' };
         await putJson(env, DM_IDX(peer), theirs);
         try { await pushToUsers(env, [peer], { title: `💬 ${user.name}`, body: preview, url: `./?ac=mesaj&u=${encodeURIComponent(user.username)}`, tag: 'dm-' + user.username }); } catch (e) {}
         return json({ ok: true, message: msg });
