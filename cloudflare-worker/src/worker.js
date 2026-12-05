@@ -630,6 +630,43 @@ function publicReq(r, me) {
 const PROFILE_IDX = '__profiles__';
 const PROFILE_KEY = u => `__profile__:${u}`;
 const MECLIS_KEY = '__meclis__';
+// 05.12.2026 görev değişikliği (bir kez): İlçe Teşkilat Başkanı Hüseyin İlkay Güneş; Soner Kurucan yürütmeden çıkar, yönetim kurulu üyesi; Mali ve İdari İşler boş
+async function teskilatMigrate(env) {
+  const FLAG = '__mig_teskilat_20261205__';
+  if (await env.SUBSCRIPTIONS.get(FLAG)) return;
+  const org = await getJson(env, K.org, null);
+  if (org) {
+    const isS = x => x && x.username === 'soner_kurucan', isI = x => x && x.username === 'ilkaygunesss';
+    if (Array.isArray(org.yurutme)) {
+      const iy = org.yurutme.find(isI);
+      const si = org.yurutme.findIndex(isS);
+      org.yurutme = org.yurutme.filter(x => !isI(x));
+      const ilkay = { ...(iy || { name: 'HÜSEYİN İLKAY GÜNEŞ', username: 'ilkaygunesss' }), role: 'İLÇE TEŞKİLAT BAŞKANI' };
+      const at = org.yurutme.findIndex(isS);
+      if (at >= 0) org.yurutme.splice(at, 1, ilkay); else org.yurutme.splice(Math.min(2, org.yurutme.length), 0, ilkay);
+    }
+    if (Array.isArray(org.yonetim)) {
+      const s0 = org.yonetim.find(isS), i0 = org.yonetim.find(isI);
+      const at = org.yonetim.findIndex(isS);
+      org.yonetim = org.yonetim.filter(x => !isI(x) && !isS(x));
+      const ilkay = { ...(i0 || { name: 'HÜSEYİN İLKAY GÜNEŞ', username: 'ilkaygunesss' }), role: 'İlçe Teşkilat Başkanı' };
+      org.yonetim.splice(at >= 0 ? Math.min(at, org.yonetim.length) : Math.min(2, org.yonetim.length), 0, ilkay);
+      org.yonetim.push({ ...(s0 || { name: 'SONER KURUCAN', username: 'soner_kurucan' }), role: 'Yönetim Kurulu Üyesi' });
+    }
+    if (org.groups && org.groups.soner_kurucan === 'yurutme') org.groups.soner_kurucan = 'yonetim';
+    await putJson(env, K.org, org);
+  }
+  const leaders = await getJson(env, K.leaders, []);
+  let ch = false;
+  for (const l of leaders) {
+    if (l.branch !== 'Yönetim Kurulu') continue;
+    const n = String(l.name || '').toLocaleUpperCase('tr-TR');
+    if (n.includes('SONER') && n.includes('KURUCAN')) { l.role = 'Yönetim Kurulu Üyesi'; ch = true; }
+    if (n.includes('İLKAY') && n.includes('GÜNEŞ')) { l.role = 'İlçe Teşkilat Başkanı'; ch = true; }
+  }
+  if (ch) await putJson(env, K.leaders, leaders);
+  await env.SUBSCRIPTIONS.put(FLAG, '1');
+}
 const MECLIS_SEED = [['BAHATTİN BAYRAKTAR', '1. Bölge'], ['ESRA ÖZKOÇ', '1. Bölge'], ['MUHAMMET ÇAYIR', '2. Bölge'], ['MUHAMMET EMİN İLHAN', '2. Bölge'], ['CENGİZ AVCI', '3. Bölge'], ['MURAT MENZİLCİOĞLU', '4. Bölge'], ['MEKİN ASLAN BAŞAK', '4. Bölge'], ['ALİ KOÇ', '5. Bölge'], ['MURAT POYRAZ', '5. Bölge'], ['YUSUF İŞERİ', '6. Bölge'], ['SÜLEYMAN ACAR', '6. Bölge'], ['ŞABAN KULA', '7. Bölge'], ['HASAN CUMHUR GÖNCÜ', '7. Bölge'], ['RÜŞTÜ PEKER', '']];
 const normalizeName = v => String(v || '').toLocaleUpperCase('tr-TR').replace(/\s+/g, ' ').trim();
 const JOBS_KEY = '__jobs__';
@@ -1522,10 +1559,10 @@ async function handle(request, env) {
     return json({ ok: true });
   }
 
-  if (path === '/org' && method === 'GET') return json({ ok: true, org: await getJson(env, K.org, null) });
+  if (path === '/org' && method === 'GET') { await teskilatMigrate(env); return json({ ok: true, org: await getJson(env, K.org, null) }); }
 
   // ---- Başkanlar / Yönetim ----
-  if (path === '/leaders' && method === 'GET') return json({ ok: true, leaders: await getJson(env, K.leaders, []) });
+  if (path === '/leaders' && method === 'GET') { await teskilatMigrate(env); return json({ ok: true, leaders: await getJson(env, K.leaders, []) }); }
   if (path === '/leaders' && method === 'POST') {
     const denied = requireAdmin(); if (denied) return denied;
     const b = await body();
