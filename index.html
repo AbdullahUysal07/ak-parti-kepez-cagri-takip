@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.05-4">
+  <meta name="app-version" content="2026.12.05-5">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -1123,6 +1123,11 @@
       if(prev.mode===state.mode&&prev.mode==='messages'){state.dmPeer=prev.dmPeer; state.dmMsgs=null; renderMessages();} else setMode(prev.mode);
       navRestoring=false; updateBackBtn();}
     function updateBackBtn(){const b=$('backBtn'); if(!b)return; const show=!!state.user&&(NAV.length>0||state.mode!=='home'||(state.mode==='messages'&&!!state.dmPeer)); b.hidden=!show; document.body.classList.toggle('can-back',show);}
+    // Uygulama yeniden açıldığında (arka planda 5 dk'dan uzun kaldıysa) her zaman Duyurular'dan başlasın
+    let hiddenAt=0; const RESUME_HOME_MS=5*60*1000;
+    function resumeHome(){if(!state.user||state.mode==='home')return; if((window.WV&&WV.busy)||document.querySelector('.vv-modal'))return; NAV.length=0; navRestoring=true; state.dmPeer=null; state.profileUser=null; setMode('home'); navRestoring=false; updateBackBtn(); window.scrollTo(0,0);}
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')hiddenAt=Date.now(); else if(hiddenAt&&Date.now()-hiddenAt>RESUME_HOME_MS){hiddenAt=0; resumeHome();}});
+    window.addEventListener('pageshow',e=>{if(e.persisted)resumeHome();});
     window.addEventListener('popstate',()=>{if(ignorePops>0){ignorePops--; return;} if(state.user)goBack(true);});
     function setMode(mode){
       if(state.user&&mode!==state.mode&&!navRestoring)navPush();
