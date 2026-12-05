@@ -630,6 +630,7 @@ function publicReq(r, me) {
 const PROFILE_IDX = '__profiles__';
 const PROFILE_KEY = u => `__profile__:${u}`;
 const MECLIS_KEY = '__meclis__';
+const IL_YONETIM_KEY = '__ilyonetim__';
 // 05.12.2026 görev değişikliği (bir kez): İlçe Teşkilat Başkanı Hüseyin İlkay Güneş; Soner Kurucan yürütmeden çıkar, yönetim kurulu üyesi; Mali ve İdari İşler boş
 async function teskilatMigrate(env) {
   const FLAG = '__mig_teskilat_20261205__';
@@ -1250,6 +1251,24 @@ async function handle(request, env) {
     if (!item.name) return json({ error: 'name_required' }, 400);
     if (method === 'PUT') { const i = list.findIndex(x => x.id === item.id); if (i < 0) return json({ error: 'not_found' }, 404); list[i] = item; } else list.push(item);
     await putJson(env, MECLIS_KEY, list);
+    return json({ ok: true, item });
+  }
+
+  // ================= İl Yönetimi (liste KV'de; telefonlar mahalle başkanlarına gönderilmez)
+  if (path === '/ilyonetim' && method === 'GET') {
+    const list = await getJson(env, IL_YONETIM_KEY, []);
+    if (!admin && user.group === 'mahalle') return json({ ok: true, members: list.map(({ phone, ...m }) => m), phonesHidden: true });
+    return json({ ok: true, members: list });
+  }
+  if (path === '/ilyonetim' && (method === 'POST' || method === 'PUT' || method === 'DELETE')) {
+    const denied = requireAdmin(); if (denied) return denied;
+    const b = await body();
+    const list = await getJson(env, IL_YONETIM_KEY, []);
+    if (method === 'DELETE') { await putJson(env, IL_YONETIM_KEY, list.filter(x => x.id !== b.id)); return json({ ok: true }); }
+    const item = { id: method === 'PUT' ? String(b.id || '') : crypto.randomUUID(), name: clean(b.name, 80), phone: clean(b.phone, 20).replace(/[^\d+ ]/g, ''), title: clean(b.title, 80), order: Number(b.order) || (list.length + 1) };
+    if (!item.name) return json({ error: 'name_required' }, 400);
+    if (method === 'PUT') { const i = list.findIndex(x => x.id === item.id); if (i < 0) return json({ error: 'not_found' }, 404); list[i] = item; } else list.push(item);
+    await putJson(env, IL_YONETIM_KEY, list);
     return json({ ok: true, item });
   }
 
