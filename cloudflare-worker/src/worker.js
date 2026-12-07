@@ -258,7 +258,8 @@ async function memberIdFromTc(secretHex, tc) {
 //  il_koord → İl Koordinatörü, tüm mahalleler
 //  yonetim  → Yönetim Kurulu, yalnızca sorumlu olduğu mahalleler
 //  mahalle  → Mahalle Başkanı, kendi mahallesi
-const GROUP_LABELS = { yurutme: 'Yürütme Kurulu', il_koord: 'İl Koordinatörü', yonetim: 'Yönetim Kurulu', mahalle: 'Mahalle Başkanı' };
+const GROUP_LABELS = { yurutme: 'Yürütme Kurulu', il_koord: 'İl Koordinatörü', yonetim: 'Yönetim Kurulu', kadin_kollari: 'Kadın Kolları Yönetimi', genclik_kollari: 'Gençlik Kolları Yönetimi', mahalle: 'Mahalle Başkanı' };
+// kadin_kollari / genclik_kollari → yönetim yetkisinde; birden çok sorumlu mahalle seçilebilir
 async function loadUsers(env) {
   const [base, overrides, org] = await Promise.all([getJson(env, K.users, []), getJson(env, K.overrides, {}), getJson(env, K.org, null)]);
   return base.map(u => effectiveUser(u, overrides[u.username], org));
@@ -1165,7 +1166,7 @@ async function handle(request, env) {
   if (path === '/directory' && method === 'GET') {
     const [users, idx, org] = await Promise.all([loadUsers(env), getJson(env, PROFILE_IDX, {}), getJson(env, K.org, null)]);
     const base = url.origin;
-    return json({ ok: true, users: users.filter(u => !u.disabled).map(u => ({ username: u.username, name: u.name, group: u.group, groupLabel: GROUP_LABELS[u.group] || '', title: USER_TITLES[u.username] || '', hood: (u.neighborhoods || [])[0] || '', admin: ADMIN_USERNAMES.includes(u.username), photo: idx[u.username] && idx[u.username].p ? `${base}/pf/${idx[u.username].p}.jpg` : '', cv: !!(idx[u.username] && idx[u.username].cv) })) });
+    return json({ ok: true, users: users.filter(u => !u.disabled).map(u => ({ username: u.username, name: u.name, group: u.group, groupLabel: GROUP_LABELS[u.group] || '', title: USER_TITLES[u.username] || '', hood: (u.neighborhoods || [])[0] || '', hoods: (u.group === 'kadin_kollari' || u.group === 'genclik_kollari') && !u.allHoods ? (u.neighborhoods || []) : undefined, allHoods: !!u.allHoods, admin: ADMIN_USERNAMES.includes(u.username), photo: idx[u.username] && idx[u.username].p ? `${base}/pf/${idx[u.username].p}.jpg` : '', cv: !!(idx[u.username] && idx[u.username].cv) })) });
   }
   if (path === '/profile' && method === 'GET') {
     const who = url.searchParams.get('u') || user.username;
