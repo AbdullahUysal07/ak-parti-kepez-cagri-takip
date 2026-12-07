@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.05-5">
+  <meta name="app-version" content="2026.12.07-1">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -841,6 +841,10 @@
       body.can-back .brand-lockup .logo{display:none}
       body.can-back #dmBack{display:none}
     }
+      .hood-print{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 16px 10px;padding:10px 14px;border:1px solid #fde2b8;background:#fffaf2;border-radius:12px}.hood-print[hidden]{display:none}
+    .hood-print>div{display:flex;flex-direction:column;min-width:0}.hood-print b{font-size:.95rem}.hood-print .small{color:#64748b}
+    .hood-print button{width:auto;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;white-space:nowrap}.hood-print button svg{width:18px;height:18px}
+    @media (max-width:700px){.hood-print{margin:0 10px 8px;padding:8px 10px}.hood-print .small{font-size:.75rem}}
   </style>
 </head>
 <body class="locked">
@@ -909,6 +913,7 @@
       <select id="statusFilter" aria-label="Durum filtresi"><option value="all">Tüm durumlar</option><option value="new">Yeni</option><option value="called">Görüşüldü</option><option value="noanswer">Cevap yok</option><option value="later">Tekrar aranacak</option><option value="wrong">Hatalı numara</option></select>
       <button id="nextBtn">Sıradaki</button>
     </section>
+    <div id="hoodPrintBar" class="hood-print" hidden><div><b id="hoodPrintTitle"></b><span class="small" id="hoodPrintCount"></span></div><button type="button" id="hoodPrintBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>A4 Yazdır</button></div>
     <div id="notice" class="notice"></div>
     <main class="wrap">
       <section class="panel panel-list"><div class="panel-head"><h2 class="panel-title">Üyeler</h2><span class="panel-head-r"><span id="countText" class="small"></span><button type="button" id="printListBtn" class="print-btn" hidden title="Listeyi yazdır (A4)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg><span>Yazdır</span></button></span></div><div id="memberList" class="list"></div></section>
@@ -1083,7 +1088,7 @@
       const d=fr.contentWindow.document; d.open(); d.write(html); d.close();
       const go=()=>{try{fr.contentWindow.focus(); fr.contentWindow.print();}catch(e){const w=window.open('','_blank'); if(w){w.document.write(html); w.document.close(); setTimeout(()=>w.print(),400);}}};
       const img=d.querySelector('img'); if(img&&!img.complete){img.onload=img.onerror=()=>setTimeout(go,100);} else setTimeout(go,150);}
-    $('printListBtn').onclick=printMembers;
+    $('printListBtn').onclick=printMembers; $('hoodPrintBtn').onclick=printMembers;
     function filtered(){const q=norm(state.query); return state.members.filter(m=>{const hasPhone=!!String(m.phone||'').trim(); const n=state.neighborhood==='all'||m.neighborhood===state.neighborhood; const s=state.status==='all'||statusFor(m.id)===state.status; const t=!q||memberText(m).includes(q); return hasPhone&&isKepezNeighborhood(m.neighborhood)&&n&&s&&t;});}
     function mineList(){const q=norm(state.query); return state.mine.filter(m=>(!q||memberText(m).includes(q))&&(state.status==='all'||statusFor(m.id)===state.status));}
     function analysisList(){const q=norm(state.query); return state.members.filter(m=>{const hasPhone=!!String(m.phone||'').trim(); const s=state.status==='all'||statusFor(m.id)===state.status; const t=!q||memberText(m).includes(q); return isKepezNeighborhood(m.neighborhood)&&hasPhone&&s&&t;});}
@@ -1277,6 +1282,7 @@
       if(!state.user)return; updateBackBtn();
       document.body.classList.toggle('hide-toolbar',!(state.mode==='auto'||(state.mode==='list'&&(state.memberTab==='members'||state.memberTab==='mine'))));
       $('printListBtn').hidden=!(state.mode==='list'&&(state.memberTab==='members'||state.memberTab==='mine'));
+      {const hp=state.mode==='list'&&state.memberTab==='members'&&state.neighborhood&&state.neighborhood!=='all'; $('hoodPrintBar').hidden=!hp; if(hp){const n=filtered().length; $('hoodPrintTitle').textContent=`${hoodTitle(state.neighborhood)} Mahallesi`; $('hoodPrintCount').textContent=`${n.toLocaleString('tr-TR')} üye • telefon, sandık no ve adresle A4 liste${state.query||state.status!=='all'?' (süzgece göre)':''}`;}}
       // Excel yükleme ekranındayken arka plan yenilemeleri seçilen dosyayı/ilerlemeyi silmesin
       if(state.mode==='admin'&&state.adminTab==='yukle'&&$('importFile'))return; if(state.mode==='admin'&&state.adminTab==='video'&&$('wvRoot'))return;
       renderNotice();
