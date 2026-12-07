@@ -259,7 +259,9 @@ async function memberIdFromTc(secretHex, tc) {
 //  yonetim  → Yönetim Kurulu, yalnızca sorumlu olduğu mahalleler
 //  mahalle  → Mahalle Başkanı, kendi mahallesi
 const GROUP_LABELS = { yurutme: 'Yürütme Kurulu', il_koord: 'İl Koordinatörü', yonetim: 'Yönetim Kurulu', kadin_kollari: 'Kadın Kolları Yönetimi', genclik_kollari: 'Gençlik Kolları Yönetimi', mahalle: 'Mahalle Başkanı' };
-// kadin_kollari / genclik_kollari → yönetim yetkisinde; birden çok sorumlu mahalle seçilebilir
+// kadin_kollari → mahalle başkanı yetkisinde (birden çok mahalle); genclik_kollari → yönetim yetkisinde
+const NEIGHBORHOOD_GROUPS = ['mahalle', 'kadin_kollari'];
+const isLimitedGroup = u => !!u && NEIGHBORHOOD_GROUPS.includes(u.group);
 async function loadUsers(env) {
   const [base, overrides, org] = await Promise.all([getJson(env, K.users, []), getJson(env, K.overrides, {}), getJson(env, K.org, null)]);
   return base.map(u => effectiveUser(u, overrides[u.username], org));
@@ -269,7 +271,7 @@ function effectiveUser(u, o, org) {
   const baseRole = (o.role || u.role) === 'neighborhood' ? 'neighborhood' : 'management';
   let group = o.group || (org && org.groups && org.groups[u.username]) || (baseRole === 'neighborhood' ? 'mahalle' : 'yonetim');
   if (!GROUP_LABELS[group]) group = baseRole === 'neighborhood' ? 'mahalle' : 'yonetim';
-  const role = group === 'mahalle' ? 'neighborhood' : 'management';
+  const role = NEIGHBORHOOD_GROUPS.includes(group) ? 'neighborhood' : 'management';
   const admin = ADMIN_USERNAMES.includes(u.username);
   // Tüm mahalleler: yöneticiler, teşkilat listesinde "allHoods" olanlar (İlçe Başkanı, Kadın/Gençlik Kolları Başkanı)
   // ve panelden "tüm mahalleler" verilenler. Diğer herkes yalnızca sorumlu olduğu mahalleleri görür.
@@ -1240,7 +1242,7 @@ async function handle(request, env) {
       await putJson(env, MECLIS_KEY, list); await env.SUBSCRIPTIONS.put('__meclis_seed__', '1');
     }
     // Mahalle başkanları meclis üyelerinin yalnızca isimlerini görür, telefonlarını göremez
-    if (!admin && user.group === 'mahalle') return json({ ok: true, members: list.map(({ phone, ...m }) => m), phonesHidden: true });
+    if (!admin && isLimitedGroup(user)) return json({ ok: true, members: list.map(({ phone, ...m }) => m), phonesHidden: true });
     return json({ ok: true, members: list });
   }
   if (path === '/meclis' && (method === 'POST' || method === 'PUT' || method === 'DELETE')) {
@@ -1258,7 +1260,7 @@ async function handle(request, env) {
   // ================= İl Yönetimi (liste KV'de; telefonlar mahalle başkanlarına gönderilmez)
   if (path === '/ilyonetim' && method === 'GET') {
     const list = await getJson(env, IL_YONETIM_KEY, []);
-    if (!admin && user.group === 'mahalle') return json({ ok: true, members: list.map(({ phone, ...m }) => m), phonesHidden: true });
+    if (!admin && isLimitedGroup(user)) return json({ ok: true, members: list.map(({ phone, ...m }) => m), phonesHidden: true });
     return json({ ok: true, members: list });
   }
   if (path === '/ilyonetim' && (method === 'POST' || method === 'PUT' || method === 'DELETE')) {
@@ -1901,7 +1903,7 @@ async function handle(request, env) {
       if (!name) return json({ error: 'name_required' }, 400);
       const current = await loadUsers(env);
       if (base.some(u => u.username === username) || current.some(u => u.loginUsername === username)) return json({ error: 'username_taken' }, 409);
-      base.push({ username, name, role: b.group === 'mahalle' ? 'neighborhood' : 'management', neighborhoods: [], createdAt: new Date().toISOString(), createdBy: user.username });
+      base.push({ username, name, role: NEIGHBORHOOD_GROUPS.includes(b.group) ? 'neighborhood' : 'management', neighborhoods: [], createdAt: new Date().toISOString(), createdBy: user.username });
       await putJson(env, K.users, base);
     } else if (!base.some(u => u.username === username)) return json({ error: 'user_not_found' }, 404);
     else {
@@ -1911,7 +1913,7 @@ async function handle(request, env) {
       if (current.some(u => u.username !== username && (u.loginUsername === wantedLogin || u.username === wantedLogin))) return json({ error: 'username_taken' }, 409);
     }
     const group = GROUP_LABELS[b.group] ? b.group : (b.role === 'neighborhood' ? 'mahalle' : 'yonetim');
-    const role = group === 'mahalle' ? 'neighborhood' : 'management';
+    const role = NEIGHBORHOOD_GROUPS.includes(group) ? 'neighborhood' : 'management';
     const hoodsIn = Array.isArray(b.neighborhoods) ? b.neighborhoods : [b.neighborhood];
     const wantedHoods = [...new Set(hoodsIn.map(h => clean(h, 80)).filter(Boolean))].slice(0, 80);
     const orgNow = await getJson(env, K.org, null);
