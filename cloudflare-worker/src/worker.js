@@ -625,6 +625,7 @@ function likerRole(user, admin, koordSet, r) {
   return 'Yönetimimiz';
 }
 function publicReq(r, me) {
+  if (r.videos) r = { ...r, videos: r.videos.filter(v => v.done) };
   if (!r.likes) return r;
   const { likes, likeNotified, ...rest } = r;
   return { ...rest, likedByMe: likes.some(l => l.u === me), likeRoles: [...new Set(likes.map(l => l.role))] };
@@ -679,7 +680,8 @@ const DM_IDX = u => `__dmidx__:${u}`;
 const STORY_LIST = '__stories__';
 const STORY_CHUNK = 8 * 1024 * 1024;
 const STORY_TTL = 24 * 3600;
-async function storyVideoResponse(env, meta, range, head) {
+async function storyVideoResponse(env, meta, range, head, getChunk) {
+  getChunk = getChunk || (c => env.SUBSCRIPTIONS.get(`__story_chunk__:${meta.id}:${c}`, 'arrayBuffer'));
   const size = meta.size;
   let start = 0, end = size - 1, partial = false;
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(range || '').trim());
@@ -698,7 +700,7 @@ async function storyVideoResponse(env, meta, range, head) {
     const w = writable.getWriter();
     try {
       for (let c = first; c <= last; c++) {
-        const buf = await env.SUBSCRIPTIONS.get(`__story_chunk__:${meta.id}:${c}`, 'arrayBuffer');
+        const buf = await getChunk(c);
         if (!buf) break;
         const off = c * STORY_CHUNK;
         const a = Math.max(0, start - off), b = Math.min(buf.byteLength, end - off + 1);
@@ -709,6 +711,10 @@ async function storyVideoResponse(env, meta, range, head) {
   })();
   return new Response(readable, { status: partial ? 206 : 200, headers });
 }
+// Ziyaret videoları: talep başına en fazla 2; 8 MB parçalar hâlinde VISIT_IMAGES'ta
+const MAX_VISIT_VIDEOS = 2;
+const VISIT_VIDEO_MAX = 60 * 1024 * 1024;
+async function deleteVisitVideo(env, reqId, v) { if (!env.VISIT_IMAGES || !v) return; for (let c = 0; c < (v.chunks || 0); c++) { try { await env.VISIT_IMAGES.delete(`vid:${reqId}:${v.n}:${c}`); } catch (e) {} } }
 async function deleteStory(env, id) {
   const all = await getJson(env, STORY_LIST, []);
   const meta = all.find(x => x.id === id);
@@ -1067,6 +1073,15 @@ async function handle(request, env) {
     return json({ ok: true, token: await createToken(env, u), user: publicUser(u) });
   }
 
+  // ---- Ziyaret videoları: oynatıcı yetki başlığı gönderemediği için video başına gizli anahtar
+  if (path.startsWith('/requests/vid/') && (method === 'GET' || method === 'HEAD')) {
+    const [, , , id, nStr] = path.split('/');
+    const requests = await getJson(env, K.requests, []);
+    const r = requests.find(x => x.id === decodeURIComponent(id || ''));
+    const v = r && (r.videos || []).find(x => x.n === Number(nStr) && x.done);
+    if (!v || v.k !== url.searchParams.get('k') || !env.VISIT_IMAGES) return new Response('not found', { status: 404, headers: corsHeaders() });
+    return storyVideoResponse(env, { size: v.size, type: v.type }, request.headers.get('Range'), method === 'HEAD', c => env.VISIT_IMAGES.get(`vid:${r.id}:${v.n}:${c}`, 'arrayBuffer'));
+  }
   // ---- Profil fotoğrafları: <img> yetki başlığı gönderemediği için tahmin edilemez anahtarlı adres
   if (path.startsWith('/pf/') && method === 'GET') {
     const tok = path.slice(4).replace(/\.jpg$/, '');
@@ -1803,6 +1818,52 @@ async function handle(request, env) {
     if (!got || !got.value) return json({ error: 'not_found' }, 404);
     return new Response(got.value, { headers: { 'Content-Type': (got.metadata && got.metadata.type) || 'image/jpeg', 'Cache-Control': 'private, max-age=86400', ...corsHeaders() } });
   }
+  {
+    const vm = /^\/requests\/([^/]+)\/video(?:\/(\d+)(?:\/(chunk)\/(\d+)|\/(done))?)?$/.exec(path);
+    if (vm) {
+      if (!env.VISIT_IMAGES) return json({ error: 'image_storage_missing' }, 503);
+      const id = decodeURIComponent(vm[1]);
+      const requests = await getJson(env, K.requests, []);
+      const r = requests.find(x => x.id === id);
+      if (!r) return json({ error: 'not_found' }, 404);
+      if (!(admin || r.username === user.username)) return json({ error: 'forbidden' }, 403);
+      r.videos = r.videos || [];
+      if (!vm[2] && method === 'POST') {
+        const b = await body();
+        const size = Number(b.size) || 0;
+        // yarım kalmış yüklemeler temizlenir
+        for (const v of r.videos.filter(v => !v.done && Date.now() - Date.parse(v.at) > 3600e3)) await deleteVisitVideo(env, r.id, v);
+        r.videos = r.videos.filter(v => v.done || Date.now() - Date.parse(v.at) <= 3600e3);
+        if (r.videos.length >= MAX_VISIT_VIDEOS) return json({ error: 'too_many_videos' }, 400);
+        if (!size || size > VISIT_VIDEO_MAX) return json({ error: 'video_too_large' }, 413);
+        const n = r.videos.reduce((a, v) => Math.max(a, v.n + 1), 0);
+        const v = { n, k: bytesToHex(crypto.getRandomValues(new Uint8Array(12))), size, type: /^video\/(mp4|webm|quicktime)$/.test(b.type) ? b.type : 'video/mp4', dur: Number(b.dur) || 0, w: Number(b.w) || 0, h: Number(b.h) || 0, chunks: Math.ceil(size / STORY_CHUNK), done: false, at: new Date().toISOString() };
+        r.videos.push(v); await putJson(env, K.requests, requests);
+        return json({ ok: true, n, chunk: STORY_CHUNK, chunks: v.chunks });
+      }
+      const v = r.videos.find(x => x.n === Number(vm[2]));
+      if (!v) return json({ error: 'not_found' }, 404);
+      if (vm[3] && method === 'PUT') {
+        const c = Number(vm[4]); if (v.done || c >= v.chunks) return json({ error: 'bad_chunk' }, 400);
+        const buf = await request.arrayBuffer();
+        const want = c === v.chunks - 1 ? v.size - c * STORY_CHUNK : STORY_CHUNK;
+        if (buf.byteLength !== want) return json({ error: 'bad_chunk_size', want, got: buf.byteLength }, 400);
+        await env.VISIT_IMAGES.put(`vid:${r.id}:${v.n}:${c}`, buf);
+        return json({ ok: true });
+      }
+      if (vm[5] && method === 'POST') {
+        for (let c = 0; c < v.chunks; c++) if (!(await env.VISIT_IMAGES.get(`vid:${r.id}:${v.n}:${c}`, 'stream'))) return json({ error: 'missing_chunk', chunk: c }, 400);
+        v.done = true; await putJson(env, K.requests, requests);
+        return json({ ok: true, request: publicReq(r, user.username) });
+      }
+      if (!vm[3] && !vm[5] && method === 'DELETE') {
+        await deleteVisitVideo(env, r.id, v);
+        r.videos = r.videos.filter(x => x !== v); if (!r.videos.length) delete r.videos;
+        await putJson(env, K.requests, requests);
+        return json({ ok: true, request: publicReq(r, user.username) });
+      }
+    }
+  }
   // Talep düzenleme: talep sahibi (ve yöneticiler) metni, türü, ziyaret mahallesi/tarihini düzeltebilir; fotoğraf ekleyip kaldırabilir
   if (/^\/requests\/[^/]+\/edit$/.test(path) && method === 'POST') {
     const id = decodeURIComponent(path.split('/')[2]);
@@ -1848,6 +1909,7 @@ async function handle(request, env) {
     if (method === 'DELETE') {
       const [removed] = requests.splice(i, 1);
       if (env.VISIT_IMAGES && removed.images) await Promise.all(removed.images.map(im => env.VISIT_IMAGES.delete(`img:${removed.id}:${im.n}`)));
+      if (removed && removed.videos) for (const v of removed.videos) await deleteVisitVideo(env, removed.id, v);
     } else {
       const b = await body();
       const r = requests[i];
