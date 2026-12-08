@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.07-3">
+  <meta name="app-version" content="2026.12.08-1">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -1700,7 +1700,8 @@
     const trDate=iso=>{const d=new Date(Date.parse(iso)+3*3600e3); return d.toISOString().slice(0,10);};
     function lastTuesday(){const d=new Date(Date.now()+3*3600e3); const back=(d.getUTCDay()+5)%7; d.setUTCDate(d.getUTCDate()-back); return d.toISOString().slice(0,10);}
     const visitDay=r=>(r.visit&&r.visit.date)||trDate(r.time);
-    function vefaVisits(day){return state.requests.filter(r=>r.category==='Mahalle Ziyareti'&&visitDay(r)===day).sort((a,b)=>String(a.time).localeCompare(String(b.time)));}
+    // Vefa raporu/videosu: o gün GÖNDERİLEN ziyaretler (ziyaret tarihi farklı girilse de) — yalnızca o gün gelen görseller
+    function vefaVisits(day){return state.requests.filter(r=>r.category==='Mahalle Ziyareti'&&trDate(r.time)===day).sort((a,b)=>String(a.time).localeCompare(String(b.time)));}
     const isReportOwner=()=>!!state.user&&state.user.username==='hasan_demir';
     function vefaReportBar(){if(!isReportOwner())return `<div class="vefa-bar"><div><strong>🤝 Vefa Ziyaretleri</strong><span class="small">Toplu ziyaret girişi</span></div><button type="button" class="secondary" id="bulkVisitBtn">➕ Toplu ziyaret ekle</button></div>`; const day=state.vefaDay||lastTuesday(); const n=vefaVisits(day).length; const pv=vefaStoryFor(day); const fresh=pv?n-pv.visits:0; return `<div class="vefa-bar"><div><strong>🤝 Vefa Raporu</strong><span class="small">${n} ziyaret${pv?` • 📢 Duyuruda video var (${pv.visits} ziyaretle)${fresh>0?` • <b class="vb-new">${fresh} yeni ziyaret</b>`:''}`:''}</span></div><input type="date" id="vefaDay" value="${esc(day)}"><button type="button" class="secondary" data-vefa-export="print" ${n?'':'disabled'}>📄 Rapor / PDF</button><button type="button" class="secondary" data-vefa-export="xlsx" ${n?'':'disabled'}>📊 Fotoğraflı Excel</button><button type="button" class="secondary" data-vefa-export="video" ${n?'':'disabled'}>${pv?(fresh>0?'🔄 Videoyu güncelle':'🎬 Videoyu yenile'):'🎬 Video'}</button><button type="button" class="secondary" id="bulkVisitBtn">➕ Toplu ziyaret ekle</button></div>`;}
     const fmtVefaDay=d=>new Date(d+'T12:00:00').toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric',weekday:'long'});
