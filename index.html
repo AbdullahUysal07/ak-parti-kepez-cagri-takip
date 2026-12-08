@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.08-3">
+  <meta name="app-version" content="2026.12.08-4">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -1834,7 +1834,7 @@
         g.save(); rr(x,y,w,h,22*U); g.clip(); const zw=w*kb, zh=h*kb; g.drawImage(src,x-(zw-w)/2+pan,y-(zh-h)/2,zw,zh);
           const lk=g.createLinearGradient(x,y,x+w,y+h); const lp=(Math.sin((lt+sg.seed)*0.6)+1)/2; lk.addColorStop(Math.max(0,lp-.25),'rgba(255,170,60,0)'); lk.addColorStop(lp,'rgba(255,170,60,.10)'); lk.addColorStop(Math.min(1,lp+.25),'rgba(255,170,60,0)'); g.fillStyle=lk; g.fillRect(x,y,w,h); g.restore();
         g.save(); g.strokeStyle='rgba(255,255,255,.85)'; g.lineWidth=4*U; rr(x,y,w,h,22*U); g.stroke(); g.restore();
-        if(sg.hood){const a=easeOut((lt-0.25)/0.7); g.save(); g.globalAlpha=a; g.font=font('800',V?34:32); const label=`${sg.hood} Mahallesi`; const tw=g.measureText(label).width; const pw=tw+110*U, ph=70*U; const px=W/2-pw/2, py=Math.min(H-ph-40*U,y+h+(V?40:28)*U)+(1-a)*20*U;
+        if(false&&sg.hood){const a=easeOut((lt-0.25)/0.7); g.save(); g.globalAlpha=a; g.font=font('800',V?34:32); const label=`${sg.hood} Mahallesi`; const tw=g.measureText(label).width; const pw=tw+110*U, ph=70*U; const px=W/2-pw/2, py=Math.min(H-ph-40*U,y+h+(V?40:28)*U)+(1-a)*20*U;
           g.shadowColor='rgba(0,0,0,.4)'; g.shadowBlur=24*U; g.fillStyle='#fff'; rr(px,py,pw,ph,ph/2); g.fill(); g.shadowBlur=0; g.fillStyle=ORANGE; g.beginPath(); g.arc(px+38*U,py+ph/2,16*U,0,7); g.fill(); g.fillStyle='#fff'; g.beginPath(); g.arc(px+38*U,py+ph/2,6*U,0,7); g.fill(); g.fillStyle=NAVY; g.textAlign='left'; g.textBaseline='middle'; g.fillText(label,px+68*U,py+ph/2+1*U); g.restore();}
         if(sg.type==='video'){g.save(); g.fillStyle='rgba(6,31,71,.6)'; rr(x+18*U,y+18*U,96*U,40*U,20*U); g.fill(); g.fillStyle='#fff'; g.font=font('800',22); g.textAlign='center'; g.textBaseline='middle'; g.fillText('▶ VİDEO',x+66*U,y+39*U); g.restore();}
         brand();}
