@@ -167,6 +167,22 @@ const USER_TITLES = { hasan_demir: 'İlçe Başkanı', ilkaygunesss: 'İlçe Te�
 const ANALYSIS_USERS = ['ilkaygunesss', 'huseyin_ilkay_gunes', 'adil_kerem'];
 const REF_SHARDS = 64;
 const MAX_VISIT_IMAGES = 5;
+const MAX_ANN_IMAGES = 6;
+// Duyuru resimleri: VISIT_IMAGES içinde 'an:<anahtar>' — <img> yetki başlığı gönderemediği için tahmin edilemez anahtar
+async function saveAnnImages(env, list) {
+  const out = [];
+  for (const d of list) {
+    const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(d || ''));
+    if (!m) throw Object.assign(new Error('bad_image'), { code: 400 });
+    const bytes = base64UrlToBytes(m[2].replace(/=+$/, ''));
+    if (bytes.length > 2.5 * 1024 * 1024) throw Object.assign(new Error('image_too_large'), { code: 413 });
+    const k = bytesToHex(crypto.getRandomValues(new Uint8Array(12)));
+    await env.VISIT_IMAGES.put('an:' + k, bytes, { metadata: { type: 'image/' + m[1] } });
+    out.push(k);
+  }
+  return out;
+}
+async function dropAnnImages(env, keys) { if (!env.VISIT_IMAGES) return; for (const k of keys || []) { try { await env.VISIT_IMAGES.delete('an:' + k); } catch (e) {} } }
 const sandikKey = hood => `__sandik__:${hood}`;
 const SANDIK_ROLES = ['asil', 'yedek', 'musahitAsil', 'musahitYedek'];
 const TOKEN_DAYS = 120;
@@ -1081,6 +1097,13 @@ async function handle(request, env) {
     const v = r && (r.videos || []).find(x => x.n === Number(nStr) && x.done);
     if (!v || v.k !== url.searchParams.get('k') || !env.VISIT_IMAGES) return new Response('not found', { status: 404, headers: corsHeaders() });
     return storyVideoResponse(env, { size: v.size, type: v.type }, request.headers.get('Range'), method === 'HEAD', c => env.VISIT_IMAGES.get(`vid:${r.id}:${v.n}:${c}`, 'arrayBuffer'));
+  }
+  if (path.startsWith('/an/') && method === 'GET') {
+    const tok = path.slice(4).replace(/\.jpg$/, '');
+    if (!/^[0-9a-f]{24}$/.test(tok) || !env.VISIT_IMAGES) return new Response('not found', { status: 404, headers: corsHeaders() });
+    const got = await env.VISIT_IMAGES.getWithMetadata('an:' + tok, 'arrayBuffer');
+    if (!got || !got.value) return new Response('not found', { status: 404, headers: corsHeaders() });
+    return new Response(got.value, { headers: { 'Content-Type': (got.metadata && got.metadata.type) || 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable', ...corsHeaders() } });
   }
   // ---- Profil fotoğrafları: <img> yetki başlığı gönderemediği için tahmin edilemez anahtarlı adres
   if (path.startsWith('/pf/') && method === 'GET') {
@@ -2069,13 +2092,19 @@ async function handle(request, env) {
     const denied = requireAdmin(); if (denied) return denied;
     const b = await body();
     const text = clean(b.body, 5000);
-    if (!text) return json({ error: 'body_required' }, 400);
+    if (!text && !(Array.isArray(b.images) && b.images.length)) return json({ error: 'body_required' }, 400);
     const announcements = await getJson(env, K.announcements, []);
     const announcement = { id: crypto.randomUUID(), body: text, target: normalizeTarget(b.target), authorName: b.authorName || 'Hasan Demir', createdAt: new Date().toISOString(), reads: [], likes: [], popup: !!b.popup, action: b.action === 'sandik' ? 'sandik' : '' };
     if (b.video && /^[0-9a-f]{16}$/.test(String(b.video))) announcement.video = String(b.video);
+    if (Array.isArray(b.images) && b.images.length) {
+      if (b.images.length > MAX_ANN_IMAGES) return json({ error: 'too_many_images' }, 400);
+      if (!env.VISIT_IMAGES) return json({ error: 'image_storage_missing' }, 503);
+      try { announcement.images = await saveAnnImages(env, b.images); } catch (e) { return json({ error: e.message }, e.code || 400); }
+    }
     announcements.unshift(announcement);
+    for (const old of announcements.slice(100)) await dropAnnImages(env, old.images);
     await putJson(env, K.announcements, announcements.slice(0, 100));
-    await putJson(env, K.latest, { title: clean(b.pushTitle, 120) || announcement.authorName, body: clean(b.pushBody, 400) || text, url: b.url || './', sentAt: new Date().toISOString() });
+    await putJson(env, K.latest, { title: clean(b.pushTitle, 120) || announcement.authorName, body: clean(b.pushBody, 400) || text || '📷 Yeni bir duyuru paylaşıldı.', url: b.url || './', sentAt: new Date().toISOString() });
     const result = await pushToTarget(env, announcement.target);
     return json({ ok: true, announcement, ...result });
   }
@@ -2096,6 +2125,7 @@ async function handle(request, env) {
     if (method === 'DELETE') {
       const gone = announcements.find(a => a.id === id);
       if (gone && gone.video) await deleteStory(env, gone.video);
+      if (gone) await dropAnnImages(env, gone.images);
       await putJson(env, K.announcements, announcements.filter(a => a.id !== id));
       return json({ ok: true });
     }
@@ -2103,7 +2133,18 @@ async function handle(request, env) {
     const item = announcements.find(a => a.id === id);
     if (!item) return json({ error: 'not_found' }, 404);
     const text = clean(b.body, 5000);
-    if (!text) return json({ error: 'body_required' }, 400);
+    if (!text && !((Array.isArray(b.keepImages) ? b.keepImages.length : (item.images || []).length) || (Array.isArray(b.images) && b.images.length))) return json({ error: 'body_required' }, 400);
+    if (Array.isArray(b.keepImages) || Array.isArray(b.images)) {
+      const cur = item.images || [];
+      const keep = Array.isArray(b.keepImages) ? cur.filter(k => b.keepImages.includes(k)) : cur;
+      const add = Array.isArray(b.images) ? b.images : [];
+      if (keep.length + add.length > MAX_ANN_IMAGES) return json({ error: 'too_many_images' }, 400);
+      if (add.length && !env.VISIT_IMAGES) return json({ error: 'image_storage_missing' }, 503);
+      let added = [];
+      try { added = await saveAnnImages(env, add); } catch (e) { return json({ error: e.message }, e.code || 400); }
+      await dropAnnImages(env, cur.filter(k => !keep.includes(k)));
+      item.images = [...keep, ...added];
+    }
     item.body = text;
     if ('popup' in b) item.popup = !!b.popup;
     if ('action' in b) item.action = b.action === 'sandik' ? 'sandik' : '';
