@@ -751,6 +751,44 @@ function bdDaysFor(t) {
   const leap = (t.y % 4 === 0 && t.y % 100 !== 0) || t.y % 400 === 0;
   return t.mmdd === '02-28' && !leap ? ['02-28', '02-29'] : [t.mmdd];
 }
+// Mahalle başkanı eklenince otomatik kullanıcı hesabı (mahalle grubu, kendi mahallesi)
+async function leaderAccount(env, item, user) {
+  const base = await getJson(env, K.users, []);
+  const current = await loadUsers(env);
+  const nk = s2 => normalizeUser(s2).replace(/_/g, '');
+  const existing = current.find(u => nk(u.name) === nk(item.name));
+  if (existing) {
+    // Hesabı kapatılmış eski bir kullanıcıysa yeniden açılır ve bu mahalle eklenir
+    if (existing.disabled || (existing.role === 'neighborhood' && !(existing.neighborhoods || []).includes(item.neighborhood))) {
+      const overrides = await getJson(env, K.overrides, {}); const o = overrides[existing.username];
+      if (o) { o.disabled = false; if (o.role === 'neighborhood') o.neighborhoods = [...new Set([...(o.neighborhoods || []), item.neighborhood])]; await putJson(env, K.overrides, overrides); }
+    }
+    return { existing: true, username: existing.username, loginUsername: existing.loginUsername };
+  }
+  const stem = normalizeUser(item.name) || 'kullanici';
+  let username = stem, n = 2;
+  const taken = u2 => base.some(u => u.username === u2) || current.some(u => u.loginUsername === u2);
+  while (taken(username)) username = `${stem}_${n++}`;
+  base.push({ username, name: item.name, role: 'neighborhood', neighborhoods: [item.neighborhood], createdAt: new Date().toISOString(), createdBy: user.username, leaderId: item.id });
+  await putJson(env, K.users, base);
+  const overrides = await getJson(env, K.overrides, {});
+  overrides[username] = { role: 'neighborhood', group: 'mahalle', neighborhoods: [item.neighborhood], disabled: false, loginUsername: username, name: item.name, refName: item.name, password: DEFAULT_PASSWORD };
+  await putJson(env, K.overrides, overrides);
+  return { created: true, username, loginUsername: username, password: DEFAULT_PASSWORD };
+}
+// Görevden alınan başkanın hesabı: yalnızca bu mahalleye bağlı mahalle hesabıysa kapatılır, birden çok mahallesi varsa bu mahalle çıkarılır
+async function leaderAccountRelease(env, old) {
+  const current = await loadUsers(env);
+  const nk = s2 => normalizeUser(s2).replace(/_/g, '');
+  const u = current.find(x => x.role === 'neighborhood' && !x.allHoods && nk(x.name) === nk(old.name) && (x.neighborhoods || []).includes(old.neighborhood));
+  if (!u) return null;
+  const overrides = await getJson(env, K.overrides, {});
+  const o = overrides[u.username] || { role: 'neighborhood', group: u.group || 'mahalle', neighborhoods: u.neighborhoods || [], loginUsername: u.loginUsername || u.username, name: u.name, refName: u.name, password: u.password || DEFAULT_PASSWORD };
+  const rest = (o.neighborhoods && o.neighborhoods.length ? o.neighborhoods : (u.neighborhoods || [])).filter(h => h !== old.neighborhood);
+  if (rest.length) { o.neighborhoods = rest; } else o.disabled = true;
+  overrides[u.username] = o; await putJson(env, K.overrides, overrides);
+  return { username: u.username, disabled: !rest.length };
+}
 // ---- Nöbetçi başkan: { 'YYYY-AA-GG': { name, username } }; bir önceki akşam 20:00'de (TR) nöbetçiye bildirim ----
 const NOBET_KEY = '__nobet__';
 const nobetNorm = v => normalizeName(v).replace(/[.\-]/g, ' ').replace(/[ÇĞİÖŞÜÂÎÛ]/g, c => ({ Ç: 'C', Ğ: 'G', İ: 'I', Ö: 'O', Ş: 'S', Ü: 'U', Â: 'A', Î: 'I', Û: 'U' })[c]).replace(/\s+/g, ' ').trim();
@@ -1762,28 +1800,22 @@ async function handle(request, env) {
     if (!item.name) return json({ error: 'name_required' }, 400);
     leaders.push(item);
     await putJson(env, K.leaders, leaders);
-    // Mahalle başkanı eklenince otomatik kullanıcı hesabı (mahalle grubu, kendi mahallesi)
-    let account = null;
-    if (b.createAccount && item.neighborhood) {
-      const base = await getJson(env, K.users, []);
-      const current = await loadUsers(env);
-      const nk = s2 => normalizeUser(s2).replace(/_/g, '');
-      const existing = current.find(u => nk(u.name) === nk(item.name));
-      if (existing) account = { existing: true, username: existing.username, loginUsername: existing.loginUsername };
-      else {
-        const stem = normalizeUser(item.name) || 'kullanici';
-        let username = stem, n = 2;
-        const taken = u2 => base.some(u => u.username === u2) || current.some(u => u.loginUsername === u2);
-        while (taken(username)) username = `${stem}_${n++}`;
-        base.push({ username, name: item.name, role: 'neighborhood', neighborhoods: [item.neighborhood], createdAt: new Date().toISOString(), createdBy: user.username, leaderId: item.id });
-        await putJson(env, K.users, base);
-        const overrides = await getJson(env, K.overrides, {});
-        overrides[username] = { role: 'neighborhood', group: 'mahalle', neighborhoods: [item.neighborhood], disabled: false, loginUsername: username, name: item.name, refName: item.name, password: DEFAULT_PASSWORD };
-        await putJson(env, K.overrides, overrides);
-        account = { created: true, username, loginUsername: username, password: DEFAULT_PASSWORD };
-      }
-    }
+    const account = b.createAccount && item.neighborhood ? await leaderAccount(env, item, user) : null;
     return json({ ok: true, leader: item, leaders, account, users: account ? await loadUsers(env) : undefined });
+  }
+  if (/^\/leaders\/[^/]+\/replace$/.test(path) && method === 'POST') {
+    const denied = requireAdmin(); if (denied) return denied;
+    const id = decodeURIComponent(path.split('/')[2]); const b = await body();
+    const leaders = await getJson(env, K.leaders, []); const i = leaders.findIndex(l => l.id === id);
+    if (i === -1) return json({ error: 'not_found' }, 404);
+    const old = leaders[i];
+    const item = { id: 'l-' + crypto.randomUUID().slice(0, 8), name: clean(b.name, 120).toLocaleUpperCase('tr-TR'), role: old.role, branch: old.branch, phone: cleanPhone(b.phone), address: clean(b.address, 300), neighborhood: old.neighborhood };
+    if (!item.name) return json({ error: 'name_required' }, 400);
+    leaders.splice(i, 1, item);
+    await putJson(env, K.leaders, leaders);
+    const released = b.disableOld ? await leaderAccountRelease(env, old) : null;
+    const account = b.createAccount && item.neighborhood ? await leaderAccount(env, item, user) : null;
+    return json({ ok: true, leader: item, old, leaders, account, released, users: await loadUsers(env) });
   }
   if (path.startsWith('/leaders/') && (method === 'PUT' || method === 'DELETE')) {
     const denied = requireAdmin(); if (denied) return denied;
@@ -1791,7 +1823,7 @@ async function handle(request, env) {
     const leaders = await getJson(env, K.leaders, []);
     const i = leaders.findIndex(l => l.id === id);
     if (i === -1) return json({ error: 'not_found' }, 404);
-    if (method === 'DELETE') leaders.splice(i, 1);
+    if (method === 'DELETE') { const [gone] = leaders.splice(i, 1); if (url.searchParams.get('release') === '1' && gone.neighborhood) await leaderAccountRelease(env, gone); }
     else {
       const b = await body();
       const l = leaders[i];
