@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.15-8">
+  <meta name="app-version" content="2026.12.15-9">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -2032,11 +2032,15 @@
       function brand(){if(logo){const z=78*U, h=z*logo.height/logo.width; g.save(); g.fillStyle='rgba(255,255,255,.95)'; rr(30*U,30*U,z+18*U,h+18*U,16*U); g.fill(); g.drawImage(logo,39*U,39*U,z,h); g.restore();}
         g.save(); g.font=font('800',26); const tag=RV.one?`VEFA GÜNÜ • ${dateShort.toLocaleUpperCase('tr-TR')}`:RV.tag; const tw=g.measureText(tag).width+44*U; g.fillStyle='rgba(6,31,71,.55)'; rr(W-tw-30*U,36*U,tw,52*U,26*U); g.fill(); g.fillStyle='#fff'; g.textAlign='center'; g.fillText(tag,W-tw/2-30*U,71*U); g.restore();}
       function progressBar(t){g.save(); g.fillStyle='rgba(255,255,255,.18)'; g.fillRect(0,0,W,6*U); g.fillStyle=ORANGE; g.fillRect(0,0,W*Math.min(1,t/total),6*U); g.restore();}
-      function mediaSlide(sg,lt){const src=srcOf(sg); const [sw,sh]=srcWH(sg); const p=lt/sg.dur;
-        {const k=Math.max(W/sw,H/sh)*1.2; g.save(); g.filter=`blur(${Math.round(42*U)}px) brightness(.45) saturate(1.2)`; g.drawImage(src,(W-sw*k)/2,(H-sh*k)/2,sw*k,sh*k); g.restore();}
+      // Bulanık arka plan + gölge her sahne için BİR KEZ hazırlanır (her karede bulanıklaştırmak videoyu takıltıyordu)
+      function boxOf(sg){const [sw,sh]=srcWH(sg); const boxW=W*(V?0.92:0.84), boxH=H*(V?0.70:0.80); const k=Math.min(boxW/sw,boxH/sh); const w=sw*k,h=sh*k; return {sw,sh,w,h,x:(W-w)/2,y:(V?H*0.44:H*0.47)-h/2};}
+      function segBg(sg){if(sg.bg)return sg.bg; if(sg.type==='video'&&(sg.el.readyState<2||!sg.el.videoWidth))return null; const src=srcOf(sg); const b=boxOf(sg);
+        const sm=document.createElement('canvas'); sm.width=Math.max(8,Math.round(W/8)); sm.height=Math.max(8,Math.round(H/8)); const sx=sm.getContext('2d'); const kk=Math.max(sm.width/b.sw,sm.height/b.sh)*1.2; sx.filter='blur(5px) brightness(.45) saturate(1.2)'; sx.drawImage(src,(sm.width-b.sw*kk)/2,(sm.height-b.sh*kk)/2,b.sw*kk,b.sh*kk);
+        const c=document.createElement('canvas'); c.width=W; c.height=H; const cx=c.getContext('2d'); cx.imageSmoothingEnabled=true; cx.imageSmoothingQuality='high'; cx.drawImage(sm,0,0,W,H);
+        cx.shadowColor='rgba(0,0,0,.55)'; cx.shadowBlur=50*U; cx.shadowOffsetY=14*U; cx.fillStyle='#000'; cx.beginPath(); cx.roundRect(b.x,b.y,b.w,b.h,22*U); cx.fill(); sg.bg=c; return c;}
+      function mediaSlide(sg,lt){const src=srcOf(sg); const p=lt/sg.dur; const {w,h,x,y}=boxOf(sg);
+        const bgc=segBg(sg); if(bgc)g.drawImage(bgc,0,0); else{g.fillStyle=NAVY; g.fillRect(0,0,W,H);}
         const kb=sg.type==='video'?1:1.02+0.07*easeOut(p); const pan=sg.type==='video'?0:((sg.seed%2)?1:-1)*24*U*(p-.5);
-        const boxW=W*(V?0.92:0.84), boxH=H*(V?0.70:0.80); const k=Math.min(boxW/sw,boxH/sh); const w=sw*k,h=sh*k; const x=(W-w)/2, y=(V?H*0.44:H*0.47)-h/2;
-        g.save(); g.shadowColor='rgba(0,0,0,.55)'; g.shadowBlur=50*U; g.shadowOffsetY=14*U; g.fillStyle='#000'; rr(x,y,w,h,22*U); g.fill(); g.restore();
         g.save(); rr(x,y,w,h,22*U); g.clip(); const zw=w*kb, zh=h*kb; g.drawImage(src,x-(zw-w)/2+pan,y-(zh-h)/2,zw,zh);
           const lk=g.createLinearGradient(x,y,x+w,y+h); const lp=(Math.sin((lt+sg.seed)*0.6)+1)/2; lk.addColorStop(Math.max(0,lp-.25),'rgba(255,170,60,0)'); lk.addColorStop(lp,'rgba(255,170,60,.10)'); lk.addColorStop(Math.min(1,lp+.25),'rgba(255,170,60,0)'); g.fillStyle=lk; g.fillRect(x,y,w,h); g.restore();
         g.save(); g.strokeStyle='rgba(255,255,255,.85)'; g.lineWidth=4*U; rr(x,y,w,h,22*U); g.stroke(); g.restore();
@@ -2057,7 +2061,7 @@
         g.globalAlpha=a3; logoCard(W/2,Math.min(H-150*U,yy+40*U),(V?150:120)*U,a3); g.globalAlpha=a3; g.fillStyle='#ffd9a3'; g.font=font('700',30); g.fillText('AK Parti Kepez İlçe Başkanlığı',W/2,H-60*U); g.restore();}
       function draw(sg,lt){if(sg.type==='intro')intro(lt); else if(sg.type==='outro')outro(lt); else mediaSlide(sg,lt);}
       let cur=-1; const enter=i=>{const sg=segs[i]; if(sg&&sg.type==='video'){try{sg.el.currentTime=0; sg.el.play().catch(()=>{});}catch(e){}}}; const leave=i=>{const sg=segs[i]; if(sg&&sg.type==='video')try{sg.el.pause();}catch(e){}};
-      function frame(t){let i=segs.findIndex(sg=>t>=sg.t0&&t<sg.t0+sg.dur); if(i<0)i=segs.length-1; if(i!==cur){if(cur>=0)leave(cur); cur=i; enter(i);} const sg=segs[i], lt=t-sg.t0; g.clearRect(0,0,W,H); draw(sg,lt);
+      function frame(t){let i=segs.findIndex(sg=>t>=sg.t0&&t<sg.t0+sg.dur); if(i<0)i=segs.length-1; if(i!==cur){if(cur>=0)leave(cur); cur=i; enter(i); for(let q=0;q<i-1;q++)if(segs[q].bg)segs[q].bg=null;} const sg=segs[i], lt=t-sg.t0; g.clearRect(0,0,W,H); draw(sg,lt);
         const rem=sg.dur-lt, nx=segs[i+1]; if(nx&&rem<X){g.save(); g.globalAlpha=ease(1-rem/X); draw(nx,0); g.restore();} if(sg.type!=='intro'&&sg.type!=='outro')progressBar(t);}
       // Ses: isteğe bağlı müzik, başta/sonda yumuşak geçiş
       const stream=cv.captureStream(30); let actx=null, src=null;
@@ -2067,9 +2071,13 @@
       // Paylaşım kopyası: aynı görüntü, telefonlarda hızlı açılsın diye düşük bit hızı
       let rec2=null, chunks2=[], done2=null; if(o.share){rec2=new MediaRecorder(stream,{mimeType:mt,videoBitsPerSecond:2.5e6,audioBitsPerSecond:128e3}); rec2.ondataavailable=e=>{if(e.data&&e.data.size)chunks2.push(e.data);}; done2=new Promise(r=>rec2.onstop=r);}
       let poster=''; const posterAt=slides.length?slides[0].t0+Math.min(slides[0].dur*0.6,2):1.5;
-      frame(0); rec.start(1000); if(rec2)rec2.start(1000); if(src)src.start(); const t0=performance.now();
-      await new Promise(res=>{const tick=()=>{if(o.stopped&&o.stopped()){res(); return;} const t=(performance.now()-t0)/1000; frame(Math.min(t,total)); if(!poster&&t>=posterAt){try{const pc=document.createElement('canvas'); const k=540/Math.max(W,H); pc.width=Math.round(W*k*(W>H?1:1)); pc.height=Math.round(H*k); pc.getContext('2d').drawImage(cv,0,0,pc.width,pc.height); poster=pc.toDataURL('image/jpeg',0.8);}catch(e){}} o.progress&&o.progress(Math.min(1,t/total)); if(t>=total){res(); return;} setTimeout(tick,1000/30);}; tick();});
-      await new Promise(r=>setTimeout(r,200)); rec.stop(); if(rec2)rec2.stop(); if(src)try{src.stop();}catch(e){} await done; if(done2)await done2; if(actx)actx.close(); segs.forEach(sg=>{if(sg.type==='video')try{sg.el.pause(); sg.el.removeAttribute('src'); sg.el.load();}catch(e){}});
+      frame(0); rec.start(1000); if(rec2)rec2.start(1000); if(src)src.start(); let t0=performance.now();
+      // Sekme arka plana geçerse tarayıcı çizimi yavaşlatır: kayıt duraklatılır, sekmeye dönülünce kaldığı yerden devam eder
+      let hiddenAt=0; const onVis=()=>{if(document.hidden){hiddenAt=performance.now(); try{rec.pause(); if(rec2)rec2.pause();}catch(e){} if(actx)actx.suspend(); segs.forEach(sg=>{if(sg.type==='video')try{sg.el.pause();}catch(e){}}); o.status&&o.status('Duraklatıldı — bu sekmeye dönün');}
+        else if(hiddenAt){t0+=performance.now()-hiddenAt; hiddenAt=0; if(actx)actx.resume(); const sg=segs[cur]; if(sg&&sg.type==='video')sg.el.play().catch(()=>{}); try{rec.resume(); if(rec2)rec2.resume();}catch(e){}}};
+      document.addEventListener('visibilitychange',onVis);
+      await new Promise(res=>{const tick=()=>{if(o.stopped&&o.stopped()){res(); return;} if(hiddenAt){setTimeout(tick,200); return;} const t=(performance.now()-t0)/1000; frame(Math.min(t,total)); if(!poster&&t>=posterAt){try{const pc=document.createElement('canvas'); const k=540/Math.max(W,H); pc.width=Math.round(W*k*(W>H?1:1)); pc.height=Math.round(H*k); pc.getContext('2d').drawImage(cv,0,0,pc.width,pc.height); poster=pc.toDataURL('image/jpeg',0.8);}catch(e){}} o.progress&&o.progress(Math.min(1,t/total)); if(t>=total){res(); return;} setTimeout(tick,1000/30);}; tick();});
+      document.removeEventListener('visibilitychange',onVis); await new Promise(r=>setTimeout(r,200)); rec.stop(); if(rec2)rec2.stop(); if(src)try{src.stop();}catch(e){} await done; if(done2)await done2; if(actx)actx.close(); segs.forEach(sg=>{if(sg.type==='video')try{sg.el.pause(); sg.el.removeAttribute('src'); sg.el.load();}catch(e){}});
       if(o.stopped&&o.stopped())return;
       const ext=mime.startsWith('video/mp4')?'mp4':'webm'; const blob=new Blob(chunks,{type:mime.split(';')[0]}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`Kepez-${RV.one?'Vefa-Gunu':'Ziyaretler'}-${RV.file}.${ext}`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),8000);
       if(rec2){const sb=new Blob(chunks2,{type:mime.split(';')[0]}); const dt=RV.one?RV.short:RV.label;
