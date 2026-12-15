@@ -711,7 +711,8 @@ async function storyVideoResponse(env, meta, range, head, getChunk) {
     if (start > end || start >= size) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, ...corsHeaders() } });
     partial = true;
   }
-  const headers = { 'Content-Type': meta.type || 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1), 'Cache-Control': 'private, max-age=86400', ...corsHeaders() };
+  const headers = { 'Content-Type': meta.type || 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1), 'Cache-Control': 'no-store', ...corsHeaders() };
+  // no-store: tarayıcı aynı adrese giden aralık isteklerini önbellek kilidiyle bekletmesin (video takılıp açılmıyordu)
   if (partial) headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
   if (head) return new Response(null, { status: partial ? 206 : 200, headers });
   const first = Math.floor(start / STORY_CHUNK), last = Math.floor(end / STORY_CHUNK);
