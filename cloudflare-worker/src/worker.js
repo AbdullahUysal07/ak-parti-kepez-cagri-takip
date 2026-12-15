@@ -701,7 +701,7 @@ const STORY_TTL = 24 * 3600;
 const VIDEO_CACHE_TTL = 7 * 24 * 3600;
 const storyChunkKey = (id, c) => `__story_chunk__:${id}:${c}`;
 async function storyVideoResponse(env, meta, range, head, getChunk) {
-  getChunk = getChunk || (c => env.SUBSCRIPTIONS.get(storyChunkKey(meta.id, c), { type: 'stream', cacheTtl: VIDEO_CACHE_TTL }));
+  getChunk = getChunk || (c => env.SUBSCRIPTIONS.get(storyChunkKey(meta.id, c), { type: 'arrayBuffer', cacheTtl: VIDEO_CACHE_TTL }));
   const size = meta.size;
   let start = 0, end = size - 1, partial = false;
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(range || '').trim());
@@ -739,7 +739,7 @@ async function storyVideoResponse(env, meta, range, head, getChunk) {
   return new Response(readable, { status: partial ? 206 : 200, headers });
 }
 // Yayınlanan videonun parçalarını uç sunucu önbelleğine önceden alır (ilk izleyen beklemesin)
-async function warmVideoChunks(getStream, n) { for (let c = 0; c < n; c++) { try { const st = await getStream(c); if (st) await st.pipeTo(new WritableStream()); } catch (e) {} } }
+async function warmVideoChunks(get, n) { for (let c = 0; c < n; c++) { try { await get(c); } catch (e) {} } }
 // Ziyaret videoları: talep başına en fazla 2; 8 MB parçalar hâlinde VISIT_IMAGES'ta
 const MAX_VISIT_VIDEOS = 2;
 const VISIT_VIDEO_MAX = 60 * 1024 * 1024;
@@ -1177,7 +1177,7 @@ async function handle(request, env, ctx) {
     const r = requests.find(x => x.id === decodeURIComponent(id || ''));
     const v = r && (r.videos || []).find(x => x.n === Number(nStr) && x.done);
     if (!v || v.k !== url.searchParams.get('k') || !env.VISIT_IMAGES) return new Response('not found', { status: 404, headers: corsHeaders() });
-    return storyVideoResponse(env, { size: v.size, type: v.type }, request.headers.get('Range'), method === 'HEAD', c => env.VISIT_IMAGES.get(`vid:${r.id}:${v.n}:${c}`, { type: 'stream', cacheTtl: VIDEO_CACHE_TTL }));
+    return storyVideoResponse(env, { size: v.size, type: v.type }, request.headers.get('Range'), method === 'HEAD', c => env.VISIT_IMAGES.get(`vid:${r.id}:${v.n}:${c}`, { type: 'arrayBuffer', cacheTtl: VIDEO_CACHE_TTL }));
   }
   if (path.startsWith('/an/') && method === 'GET') {
     const tok = path.slice(4).replace(/\.jpg$/, '');
@@ -1261,7 +1261,7 @@ async function handle(request, env, ctx) {
       for (let c = 0; c < meta.chunks; c++) if (!(await env.SUBSCRIPTIONS.get(`__story_chunk__:${meta.id}:${c}`, 'stream'))) return json({ error: 'missing_chunk', chunk: c }, 400);
       meta.complete = true;
       await putJson(env, STORY_LIST, list);
-      if (ctx) ctx.waitUntil(warmVideoChunks(c => env.SUBSCRIPTIONS.get(storyChunkKey(meta.id, c), { type: 'stream', cacheTtl: VIDEO_CACHE_TTL }), meta.chunks));
+      if (ctx) ctx.waitUntil(warmVideoChunks(c => env.SUBSCRIPTIONS.get(storyChunkKey(meta.id, c), { type: 'arrayBuffer', cacheTtl: VIDEO_CACHE_TTL }), meta.chunks));
       // Güncelleme: eski videonun yerine geçer, duyurudaki video ve metin yenilenir
       if (meta.replaces) {
         const anns = await getJson(env, K.announcements, []);
