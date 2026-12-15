@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.15-11">
+  <meta name="app-version" content="2026.12.15-12">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -2009,7 +2009,7 @@
       let stop=false; Q('vvClose').onclick=()=>{stop=true; ov.remove();};
       Q('vvGo').onclick=async()=>{const go=Q('vvGo'); go.disabled=true; ['vvFmt','vvDur','vvTarget','vvMusic','vvMore','vvShare','vvNotify','vvText'].forEach(i=>{const e=Q(i); if(e)e.disabled=true;}); go.textContent='Hazırlanıyor…';
         try{const f=Q('vvMusic').files[0]; await renderVefaVideo(day,items,{fmt:Q('vvFmt').value,dur:effDur(),music:f||null,more:Q('vvMore').checked,share:Q('vvShare').checked,notify:Q('vvNotify').checked,annText:Q('vvText').value.trim(),prev,visits:vefaVisits(day).length,status:t=>{go.textContent=t;},canvas:Q('vvCanvas'),progress:(x)=>{const b=ov.querySelector('.vv-prog'); b.hidden=false; b.firstElementChild.style.width=Math.round(x*100)+'%'; go.textContent=`Kaydediliyor %${Math.round(x*100)}`;},stopped:()=>stop}); if(!stop){go.textContent=Q('vvShare').checked?(prev?'İndirildi, duyuru güncellendi ✓':'İndirildi, duyuruda paylaşıldı ✓'):'İndirildi ✓'; toast(Q('vvShare').checked?(prev?'Video indirildi; duyurudaki video güncellendi.':'Video indirildi ve duyuru olarak paylaşıldı.'):'Video indirildi.'); if(Q('vvShare').checked&&state.mode==='admin')renderAdmin();}}
-        catch(e){go.disabled=false; go.textContent='Tekrar dene'; toast('Video hazırlanamadı: '+(e.message||'hata'));}};}
+        catch(e){go.disabled=false; go.textContent='Tekrar dene'; toast(e.message==='bad_size'?'Video indirildi ama paylaşım kopyası çok büyük olduğu için duyuruya yüklenemedi.':'Video hazırlanamadı: '+(e.message||'hata'));}};}
     const vvVideoEl=src=>new Promise((ok,no)=>{const v=document.createElement('video'); v.muted=true; v.playsInline=true; v.preload='auto'; v.src=src; v.onloadeddata=()=>ok(v); v.onerror=()=>no(new Error('Video açılamadı')); setTimeout(()=>no(new Error('Video yüklenemedi')),30000);});
     const vvLoad=src=>new Promise((ok,no)=>{const i=new Image(); i.onload=()=>ok(i); i.onerror=no; i.src=src;});
     async function renderVefaVideo(day,items,o){
@@ -2073,18 +2073,22 @@
       const mime=vefaVideoMime(); const mt=o.music?mime:mime.replace(/,mp4a\.40\.2|,opus/,''); const rec=new MediaRecorder(stream,{mimeType:mt,videoBitsPerSecond:12e6,audioBitsPerSecond:192e3}); const chunks=[]; rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
       const done=new Promise(r=>rec.onstop=r);
       // Paylaşım kopyası: aynı görüntü, telefonlarda hızlı açılsın diye düşük bit hızı
-      let rec2=null, chunks2=[], done2=null; if(o.share){rec2=new MediaRecorder(stream,{mimeType:mt,videoBitsPerSecond:2.5e6,audioBitsPerSecond:128e3}); rec2.ondataavailable=e=>{if(e.data&&e.data.size)chunks2.push(e.data);}; done2=new Promise(r=>rec2.onstop=r);}
+      let rec2=null, chunks2=[], done2=null, cv2=null, g2=null;
+      // Paylaşım kopyası sunucu sınırına (≈95 MB) sığmalı: uzun videoda çözünürlük 720p'ye iner ve bit hızı süreye göre ayarlanır
+      if(o.share){const budget=window.__shareBudget||82*1024*1024*8; const abr=o.music?96e3:0; const vbr=Math.max(5e5,Math.min(2.5e6,budget/(total+2)-abr)); const sc=vbr<2e6?720/Math.min(W,H):1; let st2=stream;
+        if(sc<1){cv2=document.createElement('canvas'); cv2.width=Math.round(W*sc/2)*2; cv2.height=Math.round(H*sc/2)*2; g2=cv2.getContext('2d'); st2=cv2.captureStream(30); stream.getAudioTracks().forEach(tr=>st2.addTrack(tr));}
+        rec2=new MediaRecorder(st2,{mimeType:mt,videoBitsPerSecond:Math.round(vbr),audioBitsPerSecond:96e3}); rec2.ondataavailable=e=>{if(e.data&&e.data.size)chunks2.push(e.data);}; done2=new Promise(r=>rec2.onstop=r);}
       let poster=''; const posterAt=slides.length?slides[0].t0+Math.min(slides[0].dur*0.6,2):1.5;
-      frame(0); rec.start(1000); if(rec2)rec2.start(1000); if(src)src.start(); let t0=performance.now();
+      frame(0); if(g2)g2.drawImage(cv,0,0,cv2.width,cv2.height); rec.start(1000); if(rec2)rec2.start(1000); if(src)src.start(); let t0=performance.now();
       // Sekme arka plana geçerse tarayıcı çizimi yavaşlatır: kayıt duraklatılır, sekmeye dönülünce kaldığı yerden devam eder
       let hiddenAt=0; const onVis=()=>{if(document.hidden){hiddenAt=performance.now(); try{rec.pause(); if(rec2)rec2.pause();}catch(e){} if(actx)actx.suspend(); segs.forEach(sg=>{if(sg.type==='video')try{sg.el.pause();}catch(e){}}); o.status&&o.status('Duraklatıldı — bu sekmeye dönün');}
         else if(hiddenAt){t0+=performance.now()-hiddenAt; hiddenAt=0; if(actx)actx.resume(); const sg=segs[cur]; if(sg&&sg.type==='video')sg.el.play().catch(()=>{}); try{rec.resume(); if(rec2)rec2.resume();}catch(e){}}};
       document.addEventListener('visibilitychange',onVis);
-      await new Promise(res=>{const tick=()=>{if(o.stopped&&o.stopped()){res(); return;} if(hiddenAt){setTimeout(tick,200); return;} const t=(performance.now()-t0)/1000; frame(Math.min(t,total)); if(!poster&&t>=posterAt){try{const pc=document.createElement('canvas'); const k=540/Math.max(W,H); pc.width=Math.round(W*k*(W>H?1:1)); pc.height=Math.round(H*k); pc.getContext('2d').drawImage(cv,0,0,pc.width,pc.height); poster=pc.toDataURL('image/jpeg',0.8);}catch(e){}} o.progress&&o.progress(Math.min(1,t/total)); if(t>=total){res(); return;} setTimeout(tick,1000/30);}; tick();});
+      await new Promise(res=>{const tick=()=>{if(o.stopped&&o.stopped()){res(); return;} if(hiddenAt){setTimeout(tick,200); return;} const t=(performance.now()-t0)/1000; frame(Math.min(t,total)); if(g2)g2.drawImage(cv,0,0,cv2.width,cv2.height); if(!poster&&t>=posterAt){try{const pc=document.createElement('canvas'); const k=540/Math.max(W,H); pc.width=Math.round(W*k*(W>H?1:1)); pc.height=Math.round(H*k); pc.getContext('2d').drawImage(cv,0,0,pc.width,pc.height); poster=pc.toDataURL('image/jpeg',0.8);}catch(e){}} o.progress&&o.progress(Math.min(1,t/total)); if(t>=total){res(); return;} setTimeout(tick,1000/30);}; tick();});
       document.removeEventListener('visibilitychange',onVis); await new Promise(r=>setTimeout(r,200)); rec.stop(); if(rec2)rec2.stop(); if(src)try{src.stop();}catch(e){} await done; if(done2)await done2; if(actx)actx.close(); segs.forEach(sg=>{if(sg.type==='video')try{sg.el.pause(); sg.el.removeAttribute('src'); sg.el.load();}catch(e){}});
       if(o.stopped&&o.stopped())return;
       const ext=mime.startsWith('video/mp4')?'mp4':'webm'; const blob=new Blob(chunks,{type:mime.split(';')[0]}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`Kepez-${RV.one?'Vefa-Gunu':'Ziyaretler'}-${RV.file}.${ext}`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),8000);
-      if(rec2){const sb=new Blob(chunks2,{type:mime.split(';')[0]}); const dt=RV.one?RV.short:RV.label;
+      if(rec2){const sb=new Blob(chunks2,{type:mime.split(';')[0]}); const dt=RV.one?RV.short:RV.label; if(sb.size>95*1024*1024)throw new Error('bad_size');
         const st=await shareStory(sb,{title:RV.one?`Vefa Günü • ${dt}`:`Ziyaretlerimiz • ${dt}`,poster,persist:true,kind:'vefa',day,visits:o.visits,replaces:o.prev?o.prev.id:'',annBody:o.prev?o.annText:'',notify:!!(o.prev&&o.notify),pushTitle:RV.one?'🎬 Vefa Günü videomuz güncellendi':'🎬 Ziyaret videomuz güncellendi',pushBody:RV.one?`${dt} vefa videomuz yeni ziyaretlerle yenilendi. İzlemek için dokunun — devamı gelecek!`:`Ziyaretlerimizden derlediğimiz videomuz yeni ziyaretlerle yenilendi. İzlemek için dokunun!`,status:o.status});
         if(!o.prev){o.status&&o.status('Duyuru yayınlanıyor…'); await api('/announcements',{method:'POST',json:{body:o.annText||vefaAnnText(day,[]),target:'all',authorName:displayName(state.user.name),url:location.origin+location.pathname,video:st.id,pushTitle:RV.one?'🎬 Vefa Günü videomuz yayında':'🎬 Ziyaretlerimizin videosu yayında',pushBody:RV.one?`${dt} vefa ziyaretlerimizden kısa bir video hazırladık. İzlemek için dokunun — devamı gelecek!`:`Teşkilatımızın mahalle ziyaretlerinden derlediğimiz videomuzu izlemek için dokunun!`}}); await loadAnnouncements();}
         await loadStories();}}
