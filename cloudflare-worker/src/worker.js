@@ -716,7 +716,8 @@ async function storyVideoResponse(env, meta, range, head, getChunk) {
   if (partial) headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
   if (head) return new Response(null, { status: partial ? 206 : 200, headers });
   const first = Math.floor(start / STORY_CHUNK), last = Math.floor(end / STORY_CHUNK);
-  const { readable, writable } = new TransformStream();
+  // FixedLengthStream: Content-Length korunur (yoksa Cloudflare onu siler, tarayıcının video oynatıcısı aralık isteklerini tekrar tekrar iptal ediyordu)
+  const { readable, writable } = typeof FixedLengthStream === 'function' ? new FixedLengthStream(end - start + 1) : new TransformStream();
   (async () => {
     const w = writable.getWriter();
     try {
