@@ -696,8 +696,12 @@ const DM_IDX = u => `__dmidx__:${u}`;
 const STORY_LIST = '__stories__';
 const STORY_CHUNK = 8 * 1024 * 1024;
 const STORY_TTL = 24 * 3600;
+// Video parçaları KV'den AKIŞ olarak okunur (8 MB'ın tamamı beklenmeden ilk baytlar hemen gönderilir) ve
+// uç sunucuda 7 gün önbelleklenir; böylece video çabuk açılır, ileri sarma hızlanır.
+const VIDEO_CACHE_TTL = 7 * 24 * 3600;
+const storyChunkKey = (id, c) => `__story_chunk__:${id}:${c}`;
 async function storyVideoResponse(env, meta, range, head, getChunk) {
-  getChunk = getChunk || (c => env.SUBSCRIPTIONS.get(`__story_chunk__:${meta.id}:${c}`, 'arrayBuffer'));
+  getChunk = getChunk || (c => env.SUBSCRIPTIONS.get(storyChunkKey(meta.id, c), { type: 'stream', cacheTtl: VIDEO_CACHE_TTL }));
   const size = meta.size;
   let start = 0, end = size - 1, partial = false;
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(range || '').trim());
@@ -707,7 +711,7 @@ async function storyVideoResponse(env, meta, range, head, getChunk) {
     if (start > end || start >= size) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, ...corsHeaders() } });
     partial = true;
   }
-  const headers = { 'Content-Type': meta.type || 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1), 'Cache-Control': 'private, max-age=3600', ...corsHeaders() };
+  const headers = { 'Content-Type': meta.type || 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1), 'Cache-Control': 'private, max-age=86400', ...corsHeaders() };
   if (partial) headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
   if (head) return new Response(null, { status: partial ? 206 : 200, headers });
   const first = Math.floor(start / STORY_CHUNK), last = Math.floor(end / STORY_CHUNK);
@@ -716,17 +720,26 @@ async function storyVideoResponse(env, meta, range, head, getChunk) {
     const w = writable.getWriter();
     try {
       for (let c = first; c <= last; c++) {
-        const buf = await getChunk(c);
-        if (!buf) break;
-        const off = c * STORY_CHUNK;
-        const a = Math.max(0, start - off), b = Math.min(buf.byteLength, end - off + 1);
-        await w.write(new Uint8Array(buf, a, b - a));
+        let src = await getChunk(c);
+        if (!src) break;
+        const off = c * STORY_CHUNK, a = Math.max(0, start - off), b = Math.min(STORY_CHUNK, end - off + 1);
+        if (src instanceof ArrayBuffer) { await w.write(new Uint8Array(src, a, Math.min(b, src.byteLength) - a)); continue; }
+        const rd = src.getReader(); let pos = 0;
+        for (;;) {
+          const { value, done } = await rd.read(); if (done) break;
+          const s0 = pos, s1 = pos + value.byteLength; pos = s1;
+          if (s1 <= a) continue;
+          if (s0 >= b) { try { await rd.cancel(); } catch (e) {} break; }
+          await w.write(value.subarray(Math.max(0, a - s0), Math.min(value.byteLength, b - s0)));
+        }
       }
     } catch (e) {}
     try { await w.close(); } catch (e) {}
   })();
   return new Response(readable, { status: partial ? 206 : 200, headers });
 }
+// Yayınlanan videonun parçalarını uç sunucu önbelleğine önceden alır (ilk izleyen beklemesin)
+async function warmVideoChunks(getStream, n) { for (let c = 0; c < n; c++) { try { const st = await getStream(c); if (st) await st.pipeTo(new WritableStream()); } catch (e) {} } }
 // Ziyaret videoları: talep başına en fazla 2; 8 MB parçalar hâlinde VISIT_IMAGES'ta
 const MAX_VISIT_VIDEOS = 2;
 const VISIT_VIDEO_MAX = 60 * 1024 * 1024;
@@ -1112,17 +1125,17 @@ export default {
     else if (event.cron === '0 17 * * *') ctx.waitUntil(nobetReminder(env).catch(() => {}));
     else ctx.waitUntil(vefaScheduled(env).catch(() => {}));
   },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders() });
     try {
-      return await handle(request, env);
+      return await handle(request, env, ctx);
     } catch (error) {
       return json({ error: 'server_error', message: String(error && error.message || error) }, 500);
     }
   }
 };
 
-async function handle(request, env) {
+async function handle(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
   const method = request.method;
@@ -1164,7 +1177,7 @@ async function handle(request, env) {
     const r = requests.find(x => x.id === decodeURIComponent(id || ''));
     const v = r && (r.videos || []).find(x => x.n === Number(nStr) && x.done);
     if (!v || v.k !== url.searchParams.get('k') || !env.VISIT_IMAGES) return new Response('not found', { status: 404, headers: corsHeaders() });
-    return storyVideoResponse(env, { size: v.size, type: v.type }, request.headers.get('Range'), method === 'HEAD', c => env.VISIT_IMAGES.get(`vid:${r.id}:${v.n}:${c}`, 'arrayBuffer'));
+    return storyVideoResponse(env, { size: v.size, type: v.type }, request.headers.get('Range'), method === 'HEAD', c => env.VISIT_IMAGES.get(`vid:${r.id}:${v.n}:${c}`, { type: 'stream', cacheTtl: VIDEO_CACHE_TTL }));
   }
   if (path.startsWith('/an/') && method === 'GET') {
     const tok = path.slice(4).replace(/\.jpg$/, '');
@@ -1248,6 +1261,7 @@ async function handle(request, env) {
       for (let c = 0; c < meta.chunks; c++) if (!(await env.SUBSCRIPTIONS.get(`__story_chunk__:${meta.id}:${c}`, 'stream'))) return json({ error: 'missing_chunk', chunk: c }, 400);
       meta.complete = true;
       await putJson(env, STORY_LIST, list);
+      if (ctx) ctx.waitUntil(warmVideoChunks(c => env.SUBSCRIPTIONS.get(storyChunkKey(meta.id, c), { type: 'stream', cacheTtl: VIDEO_CACHE_TTL }), meta.chunks));
       // Güncelleme: eski videonun yerine geçer, duyurudaki video ve metin yenilenir
       if (meta.replaces) {
         const anns = await getJson(env, K.announcements, []);
