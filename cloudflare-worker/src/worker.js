@@ -775,7 +775,7 @@ async function nobetMorning(env) {
   const day = trDateAdd(0); const all = await getJson(env, NOBET_KEY, {}); const e = all[day];
   if (!e || !e.username || e.signed) return;
   const sentKey = '__nobet_am__:' + day; if (await env.SUBSCRIPTIONS.get(sentKey)) return;
-  await pushToUsers(env, [e.username], { title: '✍️ Nöbet imzası', body: `Günaydın Sayın ${e.name}, bugün nöbetçi başkanımızsınız. İlçe başkanlığına geldiğinizde masadaki imza QR kodunu telefonunuzun kamerasıyla okutun.`, url: './?ac=nobet' });
+  await pushToUsers(env, [e.username], { title: '✍️ Nöbet imzası', body: `Günaydın Sayın ${e.name}, bugün nöbetçi başkanımızsınız. İlçe başkanlığına geldiğinizde bu bildirime dokunun, açılan kamerayla masadaki imza QR kodunu okutun.`, url: './?ac=imza' });
   await env.SUBSCRIPTIONS.put(sentKey, '1', { expirationTtl: 3 * 86400 });
 }
 const NOBET_QR_KEY = '__nobet_qr__';
