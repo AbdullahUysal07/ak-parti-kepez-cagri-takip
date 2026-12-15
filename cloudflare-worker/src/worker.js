@@ -771,6 +771,15 @@ async function nobetReminder(env) {
   await pushToUsers(env, [e.username], { title: '🛡️ Yarın nöbetçi başkansınız', body: `Sayın ${e.name}, yarın (${dt}) AK Parti Kepez İlçe Başkanlığı nöbetçi başkanısınız. Şimdiden kolay gelsin.`, url: './#nobet' });
   await env.SUBSCRIPTIONS.put(sentKey, '1', { expirationTtl: 3 * 86400 });
 }
+async function nobetMorning(env) {
+  const day = trDateAdd(0); const all = await getJson(env, NOBET_KEY, {}); const e = all[day];
+  if (!e || !e.username || e.signed) return;
+  const sentKey = '__nobet_am__:' + day; if (await env.SUBSCRIPTIONS.get(sentKey)) return;
+  await pushToUsers(env, [e.username], { title: '✍️ Nöbet imzası', body: `Günaydın Sayın ${e.name}, bugün nöbetçi başkanımızsınız. İlçe başkanlığına geldiğinizde masadaki imza QR kodunu telefonunuzun kamerasıyla okutun.`, url: './?ac=nobet' });
+  await env.SUBSCRIPTIONS.put(sentKey, '1', { expirationTtl: 3 * 86400 });
+}
+const NOBET_QR_KEY = '__nobet_qr__';
+async function nobetQrCode(env) { let c = await env.SUBSCRIPTIONS.get(NOBET_QR_KEY); if (!c) { c = bytesToHex(crypto.getRandomValues(new Uint8Array(9))); await env.SUBSCRIPTIONS.put(NOBET_QR_KEY, c); } return c; }
 // ---- Salı vefa günü: mahalle ziyareti girildikçe herkese motive edici bildirim (en fazla 30 dakikada bir) ----
 const VEFA_GAP_MS = 10 * 60 * 1000;
 const isTuesdayTR = () => new Date(Date.now() + 3 * 3600e3).getUTCDay() === 2;
@@ -1061,7 +1070,7 @@ async function usageReport(env) {
 // --------------------------- İstek yönlendirme ----------------------------
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === '0 7 * * *') ctx.waitUntil(birthdayPush(env).catch(() => {}));
+    if (event.cron === '0 7 * * *') { ctx.waitUntil(birthdayPush(env).catch(() => {})); ctx.waitUntil(nobetMorning(env).catch(() => {})); }
     else if (event.cron === '0 17 * * *') ctx.waitUntil(nobetReminder(env).catch(() => {}));
     else ctx.waitUntil(vefaScheduled(env).catch(() => {}));
   },
@@ -1319,7 +1328,57 @@ async function handle(request, env) {
   // ================= Nöbetçi başkan
   if (path === '/nobet' && method === 'GET') {
     const all = await getJson(env, NOBET_KEY, {});
-    return json({ ok: true, days: admin ? all : Object.fromEntries(Object.entries(all).map(([d, e]) => [d, { name: e.name, username: e.username || '' }])), today: trDateAdd(0), tomorrow: trDateAdd(1) });
+    return json({ ok: true, days: admin ? all : Object.fromEntries(Object.entries(all).map(([d, e]) => [d, { name: e.name, username: e.username || '', signed: e.signed ? { at: e.signed.at, byName: e.signed.byName, own: e.signed.own } : undefined, originalName: e.originalName, pendingMine: (e.pending || []).some(x => x.by === user.username) || undefined }])), today: trDateAdd(0), tomorrow: trDateAdd(1) });
+  }
+  if (path === '/nobet/qr' && method === 'GET') {
+    const denied = requireAdmin(); if (denied) return denied;
+    return json({ ok: true, code: await nobetQrCode(env) });
+  }
+  if (path === '/nobet/qr' && method === 'POST') {
+    // Yeni QR kodu: eski basılı QR geçersiz olur
+    const denied = requireAdmin(); if (denied) return denied;
+    await env.SUBSCRIPTIONS.delete(NOBET_QR_KEY); return json({ ok: true, code: await nobetQrCode(env) });
+  }
+  if (path === '/nobet/imza' && method === 'POST') {
+    const b = await body();
+    if (!b.code || String(b.code) !== (await env.SUBSCRIPTIONS.get(NOBET_QR_KEY))) return json({ error: 'bad_code' }, 400);
+    const day = trDateAdd(0); const all = await getJson(env, NOBET_KEY, {}); const e = all[day] || { name: '', username: '' };
+    const own = !!e.username && e.username === user.username;
+    if (own) {
+      if (e.signed) return json({ ok: true, already: true, day, entry: e, own });
+      e.signed = { at: new Date().toISOString(), by: user.username, byName: user.name, own: true };
+      e.pending = (e.pending || []).filter(x => x.by !== user.username);
+      all[day] = e; await putJson(env, NOBET_KEY, all);
+      return json({ ok: true, day, entry: e, own });
+    }
+    // Nöbetçi olmayan biri okuttu: uyarı + Hasan Demir'e onay isteği; onaylanırsa bugünün nöbetçisi o olur
+    if (e.signed) return json({ ok: true, notOnDuty: true, already: true, day, entry: e });
+    e.pending = e.pending || [];
+    let mineP = e.pending.find(x => x.by === user.username);
+    if (!mineP) {
+      mineP = { by: user.username, byName: user.name, at: new Date().toISOString() }; e.pending.push(mineP);
+      all[day] = e; await putJson(env, NOBET_KEY, all);
+      await pushToUsers(env, ['hasan_demir'], { title: '✍️ Nöbet onayı bekliyor', body: `${user.name} bugün nöbet imzası attı${e.name ? ` (listedeki nöbetçi: ${e.name})` : ''}. Onaylarsanız bugünün nöbetçi başkanı ${user.name} olur.`, url: './?ac=nobet' }).catch(() => {});
+    }
+    return json({ ok: true, notOnDuty: true, pendingApproval: true, day, entry: e });
+  }
+  if (path === '/nobet/onay' && method === 'POST') {
+    const denied = requireAdmin(); if (denied) return denied;
+    const b = await body(); const day = String(b.day || ''); const all = await getJson(env, NOBET_KEY, {}); const e = all[day];
+    const pIdx = e && (e.pending || []).findIndex(x => x.by === b.by);
+    if (!e || pIdx < 0) return json({ error: 'not_found' }, 404);
+    const pd = e.pending[pIdx]; e.pending.splice(pIdx, 1);
+    if (b.approve) {
+      if (e.name && e.username !== pd.by) e.originalName = e.originalName || e.name;
+      e.name = pd.byName; e.username = pd.by;
+      e.signed = { at: pd.at, by: pd.by, byName: pd.byName, own: true, approvedBy: user.name };
+      e.pending = [];
+    }
+    all[day] = e; await putJson(env, NOBET_KEY, all);
+    await pushToUsers(env, [pd.by], b.approve
+      ? { title: '✅ Nöbet imzanız onaylandı', body: `Bugünün nöbetçi başkanı olarak kaydedildiniz. Teşekkür ederiz.`, url: './?ac=nobet' }
+      : { title: 'Nöbet imzanız onaylanmadı', body: `Nöbet imzası onay isteğiniz kabul edilmedi.`, url: './?ac=nobet' }).catch(() => {});
+    return json({ ok: true, day, entry: e });
   }
   if (path === '/nobet' && method === 'PUT') {
     const denied = requireAdmin(); if (denied) return denied;
@@ -1331,7 +1390,7 @@ async function handle(request, env) {
       if (!name) { delete all[d]; continue; }
       let username = typeof v === 'object' && v && v.username ? String(v.username) : nobetMatch(users, name);
       if (username && !users.some(u => u.username === username)) username = '';
-      all[d] = { name, username }; if (!username) unmatched.push(name);
+      all[d] = { ...(all[d] || {}), name, username }; if (!username) unmatched.push(name);
     }
     // 400 günden eski kayıtlar atılır
     const cut = trDateAdd(-400); for (const d of Object.keys(all)) if (d < cut) delete all[d];
