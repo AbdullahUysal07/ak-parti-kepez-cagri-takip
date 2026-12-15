@@ -701,12 +701,13 @@ const STORY_TTL = 24 * 3600;
 const VIDEO_CACHE_TTL = 7 * 24 * 3600;
 const storyChunkKey = (id, c) => `__story_chunk__:${id}:${c}`;
 async function storyVideoResponse(env, meta, range, head, getChunk) {
-  getChunk = getChunk || (c => env.SUBSCRIPTIONS.get(storyChunkKey(meta.id, c), { type: 'arrayBuffer', cacheTtl: VIDEO_CACHE_TTL }));
+  getChunk = getChunk || (c => env.SUBSCRIPTIONS.get(storyChunkKey(meta.id, c), { type: 'stream', cacheTtl: VIDEO_CACHE_TTL }));
   const size = meta.size;
   let start = 0, end = size - 1, partial = false;
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(range || '').trim());
   if (m && (m[1] || m[2])) {
-    if (m[1]) { start = +m[1]; if (m[2]) end = Math.min(+m[2], size - 1); }
+    // Açık uçlu aralık (bytes=N-) en fazla 2 MB ile yanıtlanır: ilk bayt hemen gelir, oynatıcı sıradaki parçayı kendisi ister
+    if (m[1]) { start = +m[1]; end = m[2] ? Math.min(+m[2], size - 1) : Math.min(size - 1, start + 2 * 1024 * 1024 - 1); }
     else { start = Math.max(0, size - +m[2]); }
     if (start > end || start >= size) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, ...corsHeaders() } });
     partial = true;
@@ -1179,7 +1180,7 @@ async function handle(request, env, ctx) {
     const r = requests.find(x => x.id === decodeURIComponent(id || ''));
     const v = r && (r.videos || []).find(x => x.n === Number(nStr) && x.done);
     if (!v || v.k !== url.searchParams.get('k') || !env.VISIT_IMAGES) return new Response('not found', { status: 404, headers: corsHeaders() });
-    return storyVideoResponse(env, { size: v.size, type: v.type }, request.headers.get('Range'), method === 'HEAD', c => env.VISIT_IMAGES.get(`vid:${r.id}:${v.n}:${c}`, { type: 'arrayBuffer', cacheTtl: VIDEO_CACHE_TTL }));
+    return storyVideoResponse(env, { size: v.size, type: v.type }, request.headers.get('Range'), method === 'HEAD', c => env.VISIT_IMAGES.get(`vid:${r.id}:${v.n}:${c}`, { type: 'stream', cacheTtl: VIDEO_CACHE_TTL }));
   }
   if (path.startsWith('/an/') && method === 'GET') {
     const tok = path.slice(4).replace(/\.jpg$/, '');
