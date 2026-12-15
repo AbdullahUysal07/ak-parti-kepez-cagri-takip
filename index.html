@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.14-1">
+  <meta name="app-version" content="2026.12.15-1">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -102,6 +102,28 @@
     .announcement-list { display:grid; gap:10px; }
     .composer { border:1px solid var(--line); border-radius:10px; background:#fff; padding:12px; display:grid; gap:10px; }
     .composer textarea { min-height:90px; }
+    .nav-sub{display:block;font-size:11px;font-weight:600;color:#f39200;line-height:1.2;margin-top:1px}.nav-sub:empty{display:none}
+    .nb-hero{display:grid;grid-template-columns:1.4fr 1fr;gap:12px;margin-bottom:14px}
+    .nb-card{position:relative;border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);background:#fff}
+    .nb-card.today{background:linear-gradient(135deg,#0b4ea2,#061f47);color:#fff;border:0;box-shadow:0 10px 24px rgba(11,78,162,.25)}
+    .nb-card .nb-lbl{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;opacity:.8}
+    .nb-card strong{font-size:24px;line-height:1.2}.nb-card.tomorrow strong{font-size:19px;color:#0b2347}
+    .nb-card .nb-date{font-size:13px;opacity:.85}.nb-card.today .nb-lbl{color:#ffd9a3;opacity:1}
+    .nb-you{position:absolute;top:14px;right:14px;background:#f39200;color:#fff;font-size:11px;font-weight:800;border-radius:20px;padding:3px 10px}
+    .nb-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}.nb-head h3{margin:0;flex:1;text-align:center}
+    .nb-mnav{width:38px!important;min-width:0!important;padding:0!important;height:36px;font-size:20px}
+    .nb-editbtn{flex-basis:100%}
+    @media (min-width:700px){.nb-editbtn{flex-basis:auto}}
+    .nb-table{width:100%;border-collapse:collapse;font-size:14px}.nb-table th{text-align:left;font-size:12px;color:#64748b;padding:8px;border-bottom:2px solid var(--line)}
+    .nb-table td{padding:9px 8px;border-bottom:1px solid var(--line)}.nb-table td:first-child{white-space:nowrap;font-weight:700}
+    .nb-sun td{background:#fff8e1;color:#8a6d00}.nb-past td{opacity:.55}
+    .nb-today td{background:#eaf2fd;font-weight:800;opacity:1}.nb-mine td{box-shadow:inset 3px 0 0 #f39200}
+    .nb-tag{background:#0b4ea2;color:#fff;font-size:11px;border-radius:10px;padding:2px 8px;margin-left:6px}
+    .nb-muted{color:#94a3b8}.nb-warn{color:#b45309;font-size:11px;font-weight:700;white-space:nowrap}
+    .nb-in{width:100%;min-height:34px;padding:4px 8px}
+    .nb-paste{margin:6px 0 12px;background:#f5f8fd;border-radius:12px;padding:10px 12px}.nb-paste summary{cursor:pointer;font-weight:700;color:#0b4ea2}.nb-paste textarea{width:100%;margin:8px 0}
+    .nb-note{margin-top:12px}
+    @media (max-width:640px){.nb-hero{grid-template-columns:1fr}.nb-card strong{font-size:21px}.nb-table{font-size:13px}}
     .composer-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
     .ann-add-btn{display:inline-flex;align-items:center;gap:6px;border:1px dashed var(--line);border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:700;color:#0b4ea2;background:#f5f8fd}
     .ann-add-btn:hover{background:#eaf1fb}
@@ -896,6 +918,7 @@
           <button class="nav-item " data-mode="home" type="button"><svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="nav-label">Duyurular</span><span class="nav-badge" id="navBadgeHome" hidden></span></button>
           <button class="nav-item" data-mode="messages" type="button"><svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 1 1 21 11.5z"/></svg><span class="nav-label">Mesajlar</span><span class="nav-badge" id="navBadgeDm" hidden></span></button>
           <button class="nav-item" data-mode="profile" type="button"><svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="nav-label">Profilim</span></button>
+          <button class="nav-item" data-mode="nobet" type="button"><svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg><span class="nav-label">Nöbetçi Başkan<small class="nav-sub" id="navNobetSub"></small></span></button>
           <details class="nav-group"><summary class="nav-group-sum"><svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg><span class="nav-label">Üyeler</span><svg class="nav-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary><div class="nav-group-body">
             <button class="nav-item " data-mode="list" type="button"><svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="nav-label">Üye Listeleri</span></button>
             <button class="nav-item " data-mode="mine" type="button"><svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></svg><span class="nav-label">Üyelerim</span></button>
@@ -1180,6 +1203,7 @@
       else if(mode==='ik'){state.mode='ik'; state.jobEdit=null; loadJobs().then(()=>{if(state.mode==='ik')renderIk();});}
       else if(mode==='ilyonetim'){state.mode='ilyonetim'; state.iyEdit=null; loadIlYonetim().then(()=>{if(state.mode==='ilyonetim')renderIlYonetim();});}
       else if(mode==='kadinkol'||mode==='genckol'){state.mode=mode; loadDirectory(true).then(()=>{if(state.mode===mode)render();});}
+      else if(mode==='nobet'){state.mode='nobet'; state.nobetEdit=null; loadNobet().then(()=>{if(state.mode==='nobet')renderNobet();});}
       else if(mode==='meclis'){state.mode='meclis'; state.meclisEdit=null; loadMeclis().then(()=>{if(state.mode==='meclis')renderMeclis();});}
       else if(mode==='birthdays'){state.mode='birthdays'; if(!state.mineLoaded)loadMine().then(()=>{if(state.mode==='birthdays')renderBirthdays();});}
       else state.mode=mode;
@@ -1216,6 +1240,38 @@
 
     // ================= Meclis Üyeleri =================
     async function loadMeclis(){try{const d=await api('/meclis'); state.meclis=d.members||[]; state.meclisNoPhone=!!d.phonesHidden;}catch(e){state.meclis=state.meclis||[];}}
+    // ---- Nöbetçi başkan
+    const NB_DAYS=['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'], NB_MONTHS=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+    const nbDate=d=>new Date(d+'T12:00:00'); const nbFmt=d=>{const x=nbDate(d); return `${x.getDate()} ${NB_MONTHS[x.getMonth()]} ${NB_DAYS[x.getDay()]}`;};
+    const nbName=n=>String(n||'').toLocaleLowerCase('tr-TR').replace(/(^|[\s.])(\S)/g,(m,a,c)=>a+c.toLocaleUpperCase('tr-TR'));
+    async function loadNobet(){try{const d=await api('/nobet'); state.nobet=d;}catch(e){state.nobet=state.nobet||null;} nbNav(); return state.nobet;}
+    function nbNav(){const el=$('navNobetSub'); if(!el)return; const N=state.nobet; const e=N&&N.days[N.today]; el.textContent=e?nbName(e.name):'';}
+    function nbMonthDays(ym){const [y,m]=ym.split('-').map(Number); const n=new Date(y,m,0).getDate(); return Array.from({length:n},(_,i)=>`${ym}-${String(i+1).padStart(2,'0')}`);}
+    function nbParse(text){const out={}; const re=/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})\s+(?:(?:pazartesi|cumartesi|çarşamba|carsamba|perşembe|persembe|salı|sali|cuma|pazar)\s+)?(.*)$/;
+      String(text||'').split(/\r?\n/).forEach(l=>{const orig=l.replace(/\t/g,' ').trim(); const low=orig.toLocaleLowerCase('tr-TR'); const m=re.exec(low); if(!m)return; const d=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; let name=orig.slice(orig.length-m[4].length).replace(/\s+/g,' ').trim(); if(/^(pazar|cumartesi|pazartesi|salı|çarşamba|perşembe|cuma)$/i.test(name.toLocaleLowerCase('tr-TR')))name=''; out[d]=name;}); return out;}
+    function renderNobet(){$('countText').textContent='Nöbetçi Başkan'; $('memberList').innerHTML=''; const N=state.nobet;
+      if(!N){$('detail').innerHTML='<div class="admin-shell"><div class="empty">Yükleniyor…</div></div>'; return;}
+      const ym=state.nobetMonth||N.today.slice(0,7); const [yy,mm]=ym.split('-').map(Number); const me=state.user&&state.user.username; const adm=isAdmin(); const ed=state.nobetEdit;
+      const card=(lbl,d,cls)=>{const e=N.days[d]; const mine=e&&e.username&&e.username===me; return `<div class="nb-card ${cls} ${mine?'mine':''}"><span class="nb-lbl">${lbl}</span><strong>${e?esc(nbName(e.name)):(nbDate(d).getDay()===0?'Pazar — nöbet yok':'Belirlenmedi')}</strong><span class="nb-date">${esc(nbFmt(d))}</span>${mine?'<span class="nb-you">Nöbet sizde</span>':''}</div>`;};
+      const rows=nbMonthDays(ym).map(d=>{const e=N.days[d]; const dow=nbDate(d).getDay(); const isT=d===N.today; const mine=e&&e.username&&e.username===me; const past=d<N.today;
+        const nameCell=ed?`<input class="nb-in" data-nb-day="${d}" value="${esc(ed[d]!==undefined?ed[d]:(e?e.name:''))}" placeholder="${dow===0?'Pazar':''}">`:(e?`${esc(nbName(e.name))}${adm&&!e.username?' <span class="nb-warn" title="Kullanıcı eşleşmedi; bildirim gitmez">⚠ bildirim gitmez</span>':''}`:(dow===0?'<span class="nb-muted">Nöbet yok</span>':'<span class="nb-muted">—</span>'));
+        return `<tr class="${dow===0?'nb-sun':''} ${isT?'nb-today':''} ${mine?'nb-mine':''} ${past&&!ed?'nb-past':''}"><td>${nbDate(d).getDate()} ${NB_MONTHS[mm-1]}</td><td>${NB_DAYS[dow]}</td><td>${nameCell}${isT&&!ed?' <span class="nb-tag">Bugün</span>':''}</td></tr>`;}).join('');
+      const prev=new Date(yy,mm-2,1), next=new Date(yy,mm,1); const ymOf=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}`;
+      $('detail').innerHTML=`<div class="admin-shell nb-shell"><div class="nb-hero">${card('Bugünün nöbetçi başkanı',N.today,'today')}${card('Yarın',N.tomorrow,'tomorrow')}</div>
+        <div class="admin-section"><div class="nb-head"><button type="button" class="secondary nb-mnav" data-nb-month="${ymOf(prev)}" aria-label="Önceki ay">‹</button><h3>${NB_MONTHS[mm-1]} ${yy} Nöbet Listesi</h3><button type="button" class="secondary nb-mnav" data-nb-month="${ymOf(next)}" aria-label="Sonraki ay">›</button>
+        ${adm&&!ed?'<button type="button" class="secondary nb-editbtn" data-nb-edit>✏️ Düzenle</button>':''}</div>
+        ${ed?`<details class="nb-paste"><summary>📋 Listeyi Excel'den yapıştır</summary><p class="small">Excel'deki TARİH, GÜN ve NÖBETÇİ BAŞKAN sütunlarını seçip kopyalayın, buraya yapıştırın.</p><textarea id="nbPaste" rows="6" placeholder="01.12.2026	SALI	FIRAT TUYGUN"></textarea><button type="button" class="secondary" data-nb-apply>Tabloya aktar</button></details>`:''}
+        <table class="nb-table"><thead><tr><th>Tarih</th><th>Gün</th><th>Nöbetçi Başkan</th></tr></thead><tbody>${rows}</tbody></table>
+        ${ed?'<div class="actions"><button type="button" data-nb-save>Kaydet</button><button type="button" class="secondary" data-nb-cancel>Vazgeç</button></div>':''}
+        <p class="small nb-note">🔔 Nöbetçi başkanımıza nöbetinden bir önceki gün akşam saat 20.00'de hatırlatma bildirimi gönderilir.</p></div></div>`;}
+    document.addEventListener('click',async e=>{const t=e.target; if(!t.closest||state.mode!=='nobet')return;
+      const mn=t.closest('[data-nb-month]'); if(mn){nbCollect(); state.nobetMonth=mn.dataset.nbMonth; renderNobet(); return;}
+      if(t.closest('[data-nb-edit]')){state.nobetEdit={}; renderNobet(); return;}
+      if(t.closest('[data-nb-cancel]')){state.nobetEdit=null; renderNobet(); return;}
+      if(t.closest('[data-nb-apply]')){const got=nbParse(($('nbPaste')||{}).value,''); const n=Object.keys(got).length; if(!n){toast('Satır bulunamadı. Tarih 01.12.2026 biçiminde olmalı.'); return;} nbCollect(); Object.assign(state.nobetEdit,got); state.nobetMonth=Object.keys(got).sort()[0].slice(0,7); renderNobet(); toast(`${n} gün tabloya aktarıldı. Kontrol edip Kaydet'e basın.`); return;}
+      const sv=t.closest('[data-nb-save]'); if(sv){nbCollect(); const days=state.nobetEdit||{}; if(!Object.keys(days).length){state.nobetEdit=null; renderNobet(); return;} sv.disabled=true; sv.textContent='Kaydediliyor…';
+        try{const d=await api('/nobet',{method:'PUT',json:{days}}); state.nobet.days=d.days; state.nobetEdit=null; nbNav(); renderNobet(); toast(d.unmatched&&d.unmatched.length?`Kaydedildi. Uygulamada eşleşmeyen: ${d.unmatched.map(nbName).join(', ')} — bunlara bildirim gitmez.`:'Nöbet listesi kaydedildi.');}catch(err){sv.disabled=false; sv.textContent='Kaydet'; toast('Kaydedilemedi.');}}});
+    function nbCollect(){if(!state.nobetEdit)return; document.querySelectorAll('[data-nb-day]').forEach(i=>{const e=state.nobet.days[i.dataset.nbDay]; const v=i.value.trim(); if(v!==(e?e.name:''))state.nobetEdit[i.dataset.nbDay]=v;});}
     function renderMeclis(){$('countText').textContent='Meclis Üyeleri'; $('memberList').innerHTML=''; const list=state.meclis; if(!list){$('detail').innerHTML='<div class="admin-shell"><div class="empty">Yükleniyor…</div></div>'; loadMeclis().then(()=>{if(state.mode==='meclis')renderMeclis();}); return;}
       const q=(state.meclisQ||'').toLocaleLowerCase('tr-TR'); const shown=list.filter(m=>!q||(m.name+' '+(m.title||'')+' '+(m.hood||'')+' '+(m.region||'')+' '+(m.phone||'')).toLocaleLowerCase('tr-TR').includes(q)); const groups={}; shown.forEach(m=>{(groups[m.body]=groups[m.body]||[]).push(m);}); const order=['Belediye Meclisi','Büyükşehir Belediye Meclisi','İl Genel Meclisi'];
       const keys=Object.keys(groups).sort((a,b)=>(order.indexOf(a)+1||9)-(order.indexOf(b)+1||9)||a.localeCompare(b,'tr'));
@@ -1326,6 +1382,7 @@
       if(state.mode==='messages'){setBodyMode('admin-mode'); if(!(state.dmPeer&&$('dmMsgs')))renderMessages(); clearLogsPanel(); return;}
       if(state.mode==='profile'){setBodyMode('admin-mode'); if(!$('pfForm')&&!document.querySelector('.pf-shell'))renderProfile(); clearLogsPanel(); return;}
       if(state.mode==='ik'){setBodyMode('admin-mode'); if(!$('jobForm'))renderIk(); clearLogsPanel(); return;}
+      if(state.mode==='nobet'){setBodyMode('admin-mode'); if(!state.nobetEdit)renderNobet(); clearLogsPanel(); return;}
       if(state.mode==='meclis'){setBodyMode('admin-mode'); if(!$('mcForm'))renderMeclis(); clearLogsPanel(); return;}
       if(state.mode==='kadinkol'||state.mode==='genckol'){setBodyMode('admin-mode'); renderKolYonetim(state.mode==='kadinkol'?'kadin_kollari':'genclik_kollari'); clearLogsPanel(); return;}
       if(state.mode==='ilyonetim'){setBodyMode('admin-mode'); if(!$('iyForm'))renderIlYonetim(); clearLogsPanel(); return;}
@@ -2501,7 +2558,7 @@
       document.body.classList.toggle('no-logs',!isAdmin()); updateDrawer(); $('adminNavBtn').hidden=!isAdmin(); $('analysisNavBtn').hidden=!canUseAnalysis(); $('exportBtn').hidden=!isAdmin();
       fillNeighborhoods(); setMode(state.mode||'home'); openFromLink();
       if(user.mustChangePassword)openPasswordModal(true);
-      syncPushSubscription(); pingActivity(true); setTimeout(()=>{loadSettings().then(()=>sandikNudge());},1800); void Promise.allSettled([loadDirectory(),loadDmIndex().then(dmPoll),loadStories(),loadOrg(),loadLeaders(),flushQueuedLogs(),loadAnnouncements(),loadLogs(),loadLocations(),loadRequests(),loadUsers()]).then(()=>{if(state.user){renderNotice(); render();}});
+      syncPushSubscription(); pingActivity(true); setTimeout(()=>{loadSettings().then(()=>sandikNudge());},1800); void Promise.allSettled([loadDirectory(),loadDmIndex().then(dmPoll),loadStories(),loadOrg(),loadLeaders(),flushQueuedLogs(),loadAnnouncements(),loadLogs(),loadLocations(),loadRequests(),loadUsers(),loadNobet()]).then(()=>{if(state.user){renderNotice(); render();}});
     }
     async function login(username,password,remember){const data=await api('/auth/login',{method:'POST',json:{username,password}}); localStorage.removeItem(legacyLoginKey); await startSession(data.token,data.user,remember);}
     function logout(){cacheClear(); syncAppBadge(0); localStorage.removeItem(tokenKey); sessionStorage.removeItem(tokenKey); localStorage.removeItem(legacyLoginKey); if(state.locationWatch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(state.locationWatch); state.locationWatch=null; Object.assign(state,{members:[],memberById:new Map(),mine:[],mineLoaded:false,leaders:[],users:[],logs:[],requests:[],user:null,token:'',selected:null}); memberLogs.clear(); document.body.classList.add('locked'); closeDrawer(); $('usernameInput').value=''; $('passwordInput').value=''; showLoginMessage(''); $('adminNavBtn').hidden=true; $('analysisNavBtn').hidden=true; $('exportBtn').hidden=true; $('detail').innerHTML='<div class="empty">Giriş yapınca üyeler açılacak.</div>'; $('memberList').innerHTML='<div class="empty">Üye listesi giriş sonrası yüklenir.</div>'; $('logs').innerHTML='<div class="empty">Loglar girişten sonra görünür.</div>';}

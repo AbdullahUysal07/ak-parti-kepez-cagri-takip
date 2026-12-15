@@ -751,6 +751,26 @@ function bdDaysFor(t) {
   const leap = (t.y % 4 === 0 && t.y % 100 !== 0) || t.y % 400 === 0;
   return t.mmdd === '02-28' && !leap ? ['02-28', '02-29'] : [t.mmdd];
 }
+// ---- Nöbetçi başkan: { 'YYYY-AA-GG': { name, username } }; bir önceki akşam 20:00'de (TR) nöbetçiye bildirim ----
+const NOBET_KEY = '__nobet__';
+const nobetNorm = v => normalizeName(v).replace(/[.\-]/g, ' ').replace(/[ÇĞİÖŞÜÂÎÛ]/g, c => ({ Ç: 'C', Ğ: 'G', İ: 'I', Ö: 'O', Ş: 'S', Ü: 'U', Â: 'A', Î: 'I', Û: 'U' })[c]).replace(/\s+/g, ' ').trim();
+function nobetMatch(users, name) {
+  const n = nobetNorm(name); if (!n) return '';
+  const exact = users.filter(u => nobetNorm(u.name) === n); if (exact.length === 1) return exact[0].username;
+  const t = n.split(' '); const last = t[t.length - 1], first = t[0];
+  // Soyadı aynı ve adın baş harfi aynı tek kişi varsa (M. OĞUZ CÜCE, SEBAHATTİN/SABAHATTİN gibi yazım farkları)
+  const loose = users.filter(u => { const ut = nobetNorm(u.name).split(' '); return ut[ut.length - 1] === last && ut[0] && first && ut[0][0] === first[0]; });
+  return loose.length === 1 ? loose[0].username : '';
+}
+function trDateAdd(days) { const d = new Date(Date.now() + 3 * 3600e3 + days * 864e5); return d.toISOString().slice(0, 10); }
+async function nobetReminder(env) {
+  const day = trDateAdd(1); const all = await getJson(env, NOBET_KEY, {}); const e = all[day];
+  if (!e || !e.username) return;
+  const sentKey = '__nobet_sent__:' + day; if (await env.SUBSCRIPTIONS.get(sentKey)) return;
+  const dt = new Date(day + 'T12:00:00Z').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long', timeZone: 'UTC' });
+  await pushToUsers(env, [e.username], { title: '🛡️ Yarın nöbetçi başkansınız', body: `Sayın ${e.name}, yarın (${dt}) AK Parti Kepez İlçe Başkanlığı nöbetçi başkanısınız. Şimdiden kolay gelsin.`, url: './#nobet' });
+  await env.SUBSCRIPTIONS.put(sentKey, '1', { expirationTtl: 3 * 86400 });
+}
 // ---- Salı vefa günü: mahalle ziyareti girildikçe herkese motive edici bildirim (en fazla 30 dakikada bir) ----
 const VEFA_GAP_MS = 10 * 60 * 1000;
 const isTuesdayTR = () => new Date(Date.now() + 3 * 3600e3).getUTCDay() === 2;
@@ -1042,6 +1062,7 @@ async function usageReport(env) {
 export default {
   async scheduled(event, env, ctx) {
     if (event.cron === '0 7 * * *') ctx.waitUntil(birthdayPush(env).catch(() => {}));
+    else if (event.cron === '0 17 * * *') ctx.waitUntil(nobetReminder(env).catch(() => {}));
     else ctx.waitUntil(vefaScheduled(env).catch(() => {}));
   },
   async fetch(request, env) {
@@ -1293,6 +1314,29 @@ async function handle(request, env) {
     if (method === 'PUT') { const i = list.findIndex(x => x.id === item.id); if (i < 0) return json({ error: 'not_found' }, 404); list[i] = item; } else list.push(item);
     await putJson(env, MECLIS_KEY, list);
     return json({ ok: true, item });
+  }
+
+  // ================= Nöbetçi başkan
+  if (path === '/nobet' && method === 'GET') {
+    const all = await getJson(env, NOBET_KEY, {});
+    return json({ ok: true, days: admin ? all : Object.fromEntries(Object.entries(all).map(([d, e]) => [d, { name: e.name, username: e.username || '' }])), today: trDateAdd(0), tomorrow: trDateAdd(1) });
+  }
+  if (path === '/nobet' && method === 'PUT') {
+    const denied = requireAdmin(); if (denied) return denied;
+    const b = await body(); if (!b.days || typeof b.days !== 'object') return json({ error: 'days_required' }, 400);
+    const all = await getJson(env, NOBET_KEY, {}); const users = await loadUsers(env); const unmatched = [];
+    for (const [d, v] of Object.entries(b.days)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+      const name = clean(typeof v === 'object' && v ? v.name : v, 80);
+      if (!name) { delete all[d]; continue; }
+      let username = typeof v === 'object' && v && v.username ? String(v.username) : nobetMatch(users, name);
+      if (username && !users.some(u => u.username === username)) username = '';
+      all[d] = { name, username }; if (!username) unmatched.push(name);
+    }
+    // 400 günden eski kayıtlar atılır
+    const cut = trDateAdd(-400); for (const d of Object.keys(all)) if (d < cut) delete all[d];
+    await putJson(env, NOBET_KEY, all);
+    return json({ ok: true, days: all, unmatched: [...new Set(unmatched)] });
   }
 
   // ================= İl Yönetimi (liste KV'de; telefonlar mahalle başkanlarına gönderilmez)
