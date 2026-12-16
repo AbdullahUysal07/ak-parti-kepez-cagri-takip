@@ -859,6 +859,44 @@ async function leaderAccountRelease(env, old) {
   overrides[u.username] = o; await putJson(env, K.overrides, overrides);
   return { username: u.username, disabled: !rest.length };
 }
+// ---- Yedekleme: her gece (TR 02:45) ve elle. Tüm ayar/kayıt anahtarları gzip'li tek JSON olarak 35 gün saklanır.
+// Video/fotoğraf parçaları ve üye listesi (Excel'den yeniden yüklenebilir) yedeğe girmez.
+const BACKUP_INDEX = '__backup_index__';
+const BACKUP_PART = 20 * 1024 * 1024;
+const BACKUP_KEEP_DAYS = 35;
+const backupSkip = k => k.startsWith('__backup') || k.startsWith('__story_chunk__') || k.startsWith('__story_poster__') || k.startsWith('__members');
+async function gzipBytes(text) { const cs = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip')); return new Uint8Array(await new Response(cs).arrayBuffer()); }
+async function gunzipText(bytes) { const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')); return await new Response(ds).text(); }
+async function makeBackup(env, by, note) {
+  const keys = {}; let cursor, n = 0;
+  do {
+    const page = await env.SUBSCRIPTIONS.list({ cursor });
+    for (const k of page.keys) {
+      if (backupSkip(k.name)) continue;
+      const v = await env.SUBSCRIPTIONS.get(k.name);
+      if (v === null) continue;
+      keys[k.name] = k.expiration ? { v, e: k.expiration } : { v }; n++;
+    }
+    cursor = page.list_complete ? null : page.cursor;
+  } while (cursor);
+  const at = new Date().toISOString();
+  const id = at.replace(/[-:]/g, '').slice(0, 15);
+  const gz = await gzipBytes(JSON.stringify({ v: 1, at, by, note: note || '', keys }));
+  const parts = Math.max(1, Math.ceil(gz.length / BACKUP_PART));
+  for (let i = 0; i < parts; i++) await env.SUBSCRIPTIONS.put(`__backup__:${id}:${i}`, gz.slice(i * BACKUP_PART, (i + 1) * BACKUP_PART), { expirationTtl: BACKUP_KEEP_DAYS * 86400 });
+  const idx = (await getJson(env, BACKUP_INDEX, [])).filter(b => Date.now() - Date.parse(b.at) < BACKUP_KEEP_DAYS * 864e5);
+  idx.unshift({ id, at, by, note: note || '', keys: n, bytes: gz.length, parts });
+  await putJson(env, BACKUP_INDEX, idx);
+  return idx[0];
+}
+async function readBackup(env, id) {
+  const meta = (await getJson(env, BACKUP_INDEX, [])).find(b => b.id === id);
+  if (!meta) return null;
+  const chunks = [];
+  for (let i = 0; i < meta.parts; i++) { const p = await env.SUBSCRIPTIONS.get(`__backup__:${id}:${i}`, 'arrayBuffer'); if (!p) return null; chunks.push(new Uint8Array(p)); }
+  const all = new Uint8Array(chunks.reduce((a, c) => a + c.length, 0)); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+  return { meta, gz: all };
+}
 // ---- Nöbetçi başkan: { 'YYYY-AA-GG': { name, username } }; bir önceki akşam 20:00'de (TR) nöbetçiye bildirim ----
 const NOBET_KEY = '__nobet__';
 const nobetNorm = v => normalizeName(v).replace(/[.\-]/g, ' ').replace(/[ÇĞİÖŞÜÂÎÛ]/g, c => ({ Ç: 'C', Ğ: 'G', İ: 'I', Ö: 'O', Ş: 'S', Ü: 'U', Â: 'A', Î: 'I', Û: 'U' })[c]).replace(/\s+/g, ' ').trim();
@@ -1180,6 +1218,7 @@ export default {
   async scheduled(event, env, ctx) {
     if (event.cron === '0 7 * * *') { ctx.waitUntil(birthdayPush(env).catch(() => {})); ctx.waitUntil(nobetMorning(env).catch(() => {})); }
     else if (event.cron === '0 17 * * *') ctx.waitUntil(nobetReminder(env).catch(() => {}));
+    else if (event.cron === '45 23 * * *') ctx.waitUntil(makeBackup(env, 'otomatik', 'Gece yedeği').catch(() => {}));
     else ctx.waitUntil(vefaScheduled(env).catch(() => {}));
   },
   async fetch(request, env, ctx) {
@@ -1661,6 +1700,28 @@ async function handle(request, env, ctx) {
   }
   if (path === '/auth/me' && method === 'GET') return json({ ok: true, user: publicUser(user) });
   if (path === '/activity' && method === 'POST') { const b = await body(); await touchActivity(env, user, { device: b }); return json({ ok: true }); }
+  if (path === '/admin/backup' && method === 'GET') { const denied = requireAdmin(); if (denied) return denied; return json({ ok: true, backups: await getJson(env, BACKUP_INDEX, []) }); }
+  if (path === '/admin/backup' && method === 'POST') { const denied = requireAdmin(); if (denied) return denied; const b = await makeBackup(env, user.name, 'Elle alınan yedek'); return json({ ok: true, backup: b, backups: await getJson(env, BACKUP_INDEX, []) }); }
+  if (path === '/admin/backup/download' && method === 'GET') {
+    const denied = requireAdmin(); if (denied) return denied;
+    const r = await readBackup(env, url.searchParams.get('id') || ''); if (!r) return json({ error: 'not_found' }, 404);
+    // İndirilen kopyada sunucu gizli anahtarı yer almaz
+    const data = JSON.parse(await gunzipText(r.gz)); delete data.keys[K.secret];
+    return new Response(await gzipBytes(JSON.stringify(data)), { headers: { 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="kepez-yedek-${r.meta.id}.json.gz"`, ...corsHeaders() } });
+  }
+  if (path === '/admin/backup/restore' && method === 'POST') {
+    const denied = requireAdmin(); if (denied) return denied;
+    const b = await body(); const r = await readBackup(env, String(b.id || '')); if (!r) return json({ error: 'not_found' }, 404);
+    const data = JSON.parse(await gunzipText(r.gz));
+    const before = await makeBackup(env, user.name, 'Geri yükleme öncesi otomatik yedek');
+    const now = Math.floor(Date.now() / 1000); let n = 0;
+    for (const [k, x] of Object.entries(data.keys || {})) {
+      if (backupSkip(k)) continue;
+      if (x.e && x.e < now + 120) continue;
+      await env.SUBSCRIPTIONS.put(k, x.v, x.e ? { expiration: x.e } : undefined); n++;
+    }
+    return json({ ok: true, restored: n, safety: before.id, backups: await getJson(env, BACKUP_INDEX, []) });
+  }
   if (path === '/admin/usage' && method === 'GET') { const denied = requireAdmin(); if (denied) return denied; return json(await usageReport(env)); }
 
   if (path === '/auth/password' && method === 'POST') {

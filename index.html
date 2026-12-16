@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.15-13">
+  <meta name="app-version" content="2026.12.16-1">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -129,6 +129,7 @@
     .nb-tools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.nb-tools button{flex:1;min-width:150px}
     .leader-admin{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.leader-admin button{flex:1;min-width:150px;min-height:44px}
     .danger-soft{color:#b91c1c!important;border-color:#fecaca!important}
+    .bk-act{white-space:nowrap}.bk-act button{min-height:34px;padding:4px 10px;margin-left:4px}
     .nb-scan-btn{width:100%;min-height:54px;font-size:17px;font-weight:800;border-radius:14px;margin:0 0 14px;background:#f39200;color:#fff;border:0}
     .nb-scan-btn.hot{animation:nbPulse 1.6s infinite}@keyframes nbPulse{0%,100%{box-shadow:0 0 0 0 rgba(243,146,0,.55)}50%{box-shadow:0 0 0 10px rgba(243,146,0,0)}}
     .nb-scan{position:fixed;inset:0;z-index:6100;background:#000;display:flex;flex-direction:column;color:#fff}
@@ -1901,17 +1902,33 @@
       const zs=$('ziyaretRequests'); if(zs){const vs=state.requests.filter(r=>r.username!==me&&r.category==='Mahalle Ziyareti'); const hs=[...new Set(vs.map(r=>r.neighborhood).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr')); const f=hs.includes(state.zHood)?state.zHood:''; const shown=f?vs.filter(r=>r.neighborhood===f):vs; const vh=state.requestVisitHoods; zs.innerHTML=`<div class="admin-section-head"><h3>Mahallelerimdeki Ziyaretler</h3><span class="small">${shown.length} ziyaret raporu${vh==='all'?' • tüm mahalleler':Array.isArray(vh)&&vh.length?` • ${vh.length} mahalle`:''}</span></div><p class="small">Sorumlu olduğunuz mahallelerde yapılan ziyaret raporlarını fotoğraflarıyla inceleyebilirsiniz.</p>${hs.length>1?`<select id="zHood" style="max-width:260px;margin-bottom:8px"><option value="">Tüm mahalleler</option>${hs.map(h=>`<option value="${esc(h)}" ${f===h?'selected':''}>${esc(h)}</option>`).join('')}</select>`:''}${shown.map(r=>requestCard(r,true,{readOnly:true})).join('')||'<div class="empty small-empty">Mahallelerinizde henüz ziyaret raporu yok.</div>'}`; const zh=$('zHood'); if(zh)zh.onchange=()=>{state.zHood=zh.value; renderMyRequests();}; loadReqImages(zs);}}
 
     // ------------------------------------------------------------------ admin paneli (Hasan Demir)
-    const ADMIN_TABS=[['genel','Genel'],['talepler','Talepler'],['loglar','Arama Logları'],['uyeler','Üye Düzenle'],['yonetim','Yönetim ve Başkanlar'],['kullanim','Sistem Kullanımı'],['kullanicilar','Kullanıcılar'],['yukle','Üye Listesi Yükle'],['video','Haftalık Video']];
+    const ADMIN_TABS=[['genel','Genel'],['talepler','Talepler'],['loglar','Arama Logları'],['uyeler','Üye Düzenle'],['yonetim','Yönetim ve Başkanlar'],['kullanim','Sistem Kullanımı'],['kullanicilar','Kullanıcılar'],['yukle','Üye Listesi Yükle'],['yedek','Yedekler'],['video','Haftalık Video']];
     function renderAdmin(){
       const newRequests=state.requests.filter(r=>r.status==='new').length;
       $('countText').textContent='Admin'; $('memberList').innerHTML='';
       if(state.adminTab==='video'&&!isReportOwner())state.adminTab='talepler'; const tabs=`<div class="admin-tabs">${ADMIN_TABS.filter(([k])=>k!=='video'||isReportOwner()).map(([k,v])=>`<button type="button" class="admin-tab ${state.adminTab===k?'active':''}" data-admin-tab="${k}">${v}${k==='talepler'&&newRequests?` <span class="count-pill">${newRequests}</span>`:''}</button>`).join('')}</div>`;
-      const body={kullanim:adminUsage,genel:adminGeneral,talepler:adminRequests,loglar:adminLogs,uyeler:adminMembers,yonetim:adminLeaders,kullanicilar:adminUsers,yukle:adminImport,video:adminWeeklyVideo}[state.adminTab]||adminGeneral;
+      const body={kullanim:adminUsage,genel:adminGeneral,talepler:adminRequests,loglar:adminLogs,uyeler:adminMembers,yonetim:adminLeaders,kullanicilar:adminUsers,yukle:adminImport,yedek:adminBackup,video:adminWeeklyVideo}[state.adminTab]||adminGeneral;
       $('detail').innerHTML=`<div class="admin-shell"><div class="admin-section-head"><h2>${esc(panelName())}</h2><button type="button" class="secondary" id="adminRefresh">Yenile</button></div>${tabs}<div id="adminBody">${body()}</div></div>`;
       $('adminRefresh').onclick=async()=>{await Promise.all([loadLogs(),loadRequests(),loadUsers(),loadLeaders()]); render(); toast('Panel yenilendi.');};
       bindAdmin(); loadReqImages($('adminBody')); if(state.adminTab==='video')bindWV();
       const at=document.querySelector('.admin-tab.active'); if(at&&at.scrollIntoView)at.scrollIntoView({block:'nearest',inline:'center'});
     }
+    // ---- Yedekler
+    async function loadBackups(){try{state.backups=(await api('/admin/backup')).backups||[];}catch(e){state.backups={error:true};} if(state.mode==='admin'&&state.adminTab==='yedek')renderAdmin();}
+    function adminBackup(){if(!state.backups){loadBackups(); return '<div class="empty small-empty">Yedekler yükleniyor…</div>';}
+      if(state.backups.error)return '<div class="empty small-empty">Yedek bilgisi alınamadı. Sunucu güncellemesi gerekiyor olabilir.</div>';
+      const B=state.backups; const fmt=t=>new Date(t).toLocaleString('tr-TR',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}); const kb=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB';
+      return `<section class="admin-section"><div class="admin-section-head"><h2>🗄️ Yedekler</h2><div class="actions"><button type="button" id="bkNow">Şimdi yedek al</button></div></div>
+        <p class="small">Sistem her gece saat 02.45'te kendiliğinden yedek alır; yedekler ${35} gün saklanır. Yedekte talepler, ziyaretler, duyurular, kullanıcılar ve yetkiler, başkanlar, teşkilat, nöbet listesi, mesajlar, profiller ve ayarlar bulunur. Fotoğraf/video dosyaları ve üye listesi (Excel'den yeniden yüklenebilir) yedeğe girmez.</p>
+        <p class="small">⚠️ <b>Geri yükle</b> o tarihteki kayıtları geri getirir; sonrasında yapılan değişiklikler kaybolur. Geri yüklemeden hemen önce sistem ayrıca bir yedek alır, yani işlem geri alınabilir. İndirilen dosya şifreler dahil gizli bilgiler içerir; kimseyle paylaşmayın.</p>
+        ${B.length?`<table class="nb-table"><thead><tr><th>Tarih</th><th>Tür</th><th>Kayıt</th><th>Boyut</th><th></th></tr></thead><tbody>${B.map(b=>`<tr><td>${esc(fmt(b.at))}</td><td>${esc(b.note||'')}${b.by&&b.by!=='otomatik'?` <span class="small">(${esc(b.by)})</span>`:''}</td><td>${b.keys}</td><td>${kb(b.bytes)}</td><td class="bk-act"><button type="button" class="secondary" data-bk-dl="${esc(b.id)}">İndir</button><button type="button" class="secondary danger-soft" data-bk-restore="${esc(b.id)}">Geri yükle</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty small-empty">Henüz yedek yok. İlk gece yedeği bu gece alınacak; şimdi almak için yukarıdaki düğmeye basın.</div>'}</section>`;}
+    document.addEventListener('click',async e=>{const t=e.target; if(!t.closest||state.mode!=='admin'||state.adminTab!=='yedek')return;
+      if(t.closest('#bkNow')){const b=t.closest('#bkNow'); b.disabled=true; b.textContent='Yedek alınıyor…'; try{const d=await api('/admin/backup',{method:'POST'}); state.backups=d.backups; renderAdmin(); toast('Yedek alındı.');}catch(err){b.disabled=false; b.textContent='Şimdi yedek al'; toast('Yedek alınamadı.');} return;}
+      const dl=t.closest('[data-bk-dl]'); if(dl){dl.disabled=true; try{const r=await fetch(API_BASE+'/admin/backup/download?id='+encodeURIComponent(dl.dataset.bkDl),{headers:{Authorization:'Bearer '+state.token}}); if(!r.ok)throw 0; const bl=await r.blob(); const a=document.createElement('a'); a.href=URL.createObjectURL(bl); a.download=`kepez-yedek-${dl.dataset.bkDl}.json.gz`; document.body.appendChild(a); a.click(); a.remove(); toast('Yedek indirildi. Güvenli bir yerde saklayın.');}catch(err){toast('İndirilemedi.');} dl.disabled=false; return;}
+      const rs=t.closest('[data-bk-restore]'); if(rs){const b=(state.backups||[]).find(x=>x.id===rs.dataset.bkRestore); if(!b)return; const when=new Date(b.at).toLocaleString('tr-TR');
+        if(!confirm(`${when} tarihli yedek geri yüklensin mi?\n\nBu tarihten sonra yapılan değişiklikler (yeni talepler, duyurular, yetki değişiklikleri vb.) kaybolur.\nİşlemden önce sistem otomatik olarak yeni bir yedek alır.`))return;
+        if(prompt('Onaylamak için GERİ YÜKLE yazın')!=='GERİ YÜKLE'){toast('Vazgeçildi.'); return;}
+        rs.disabled=true; rs.textContent='Geri yükleniyor…'; try{const d=await api('/admin/backup/restore',{method:'POST',json:{id:b.id}}); state.backups=d.backups; toast(`Geri yüklendi (${d.restored} kayıt). Sayfa yenileniyor…`); setTimeout(()=>location.reload(),1500);}catch(err){rs.disabled=false; rs.textContent='Geri yükle'; toast('Geri yüklenemedi.');} return;}});
     function ago(t){if(!t)return ''; const m=Math.round((Date.now()-new Date(t).getTime())/60000); if(m<2)return 'şimdi'; if(m<60)return m+' dk önce'; const h=Math.round(m/60); if(h<24)return h+' saat önce'; const d=Math.round(h/24); return d+' gün önce';}
     const USAGE_FILTERS=[['all','Tümü'],['never','Hiç girmeyen'],['nopush','Bildirimi kapalı'],['noapp','Uygulamayı kurmamış'],['defaultpw','Şifresini değiştirmemiş'],['inactive','7 gündür girmeyen']];
     function usageStatus(r){const entered=!!r.lastSeen||r.passwordChanged||r.pushSubscriptions>0; return {entered, push:r.pushSubscriptions>0, app:r.installed, recent:r.lastSeen&&(Date.now()-new Date(r.lastSeen).getTime()<7*864e5)};}
