@@ -162,9 +162,9 @@ async function sendPush(env, subscription) {
 const DEFAULT_PASSWORD = 'kepez2026.';
 const ADMIN_USERNAME = 'hasan_demir';
 // Tam yetkili kullanıcılar (Hasan Demir paneliyle aynı yetkiler)
-const ADMIN_USERNAMES = ['hasan_demir', 'ilkaygunesss', 'adil_kerem'];
+const ADMIN_USERNAMES = ['hasan_demir', 'ilkaygunesss', 'mustafa_akdere'];
 const USER_TITLES = { hasan_demir: 'İlçe Başkanı', ilkaygunesss: 'İlçe Teşkilat Başkanı' };
-const ANALYSIS_USERS = ['ilkaygunesss', 'huseyin_ilkay_gunes', 'adil_kerem'];
+const ANALYSIS_USERS = ['ilkaygunesss', 'huseyin_ilkay_gunes', 'mustafa_akdere'];
 const REF_SHARDS = 64;
 const MAX_VISIT_IMAGES = 5;
 const MAX_ANN_IMAGES = 6;
@@ -651,8 +651,62 @@ const PROFILE_IDX = '__profiles__';
 const PROFILE_KEY = u => `__profile__:${u}`;
 const MECLIS_KEY = '__meclis__';
 const IL_YONETIM_KEY = '__ilyonetim__';
+// 16.12.2026 yürütme kurulu (hazirun listesine göre, bir kez). Yürütmeden çıkanlar (Adil Kerem, Nurcan Solak, Ahmet Dumancı)
+// yönetim kurulu üyesi olarak kalır; yönetici yetkisi Adil Kerem'den Mustafa Akdere'ye geçer (ADMIN_USERNAMES).
+const YURUTME_20261216 = [
+  ['hasan_demir', 'HASAN DEMİR', 'İLÇE BAŞKANI'], ['mustafa_akdere', 'MUSTAFA AKDERE', 'İLÇE SİYASİ HUKUKİ İŞLER BAŞKANI'],
+  ['ilkaygunesss', 'HÜSEYİN İLKAY GÜNEŞ', 'İLÇE TEŞKİLAT BAŞKANI'], ['mehmet_eroglu', 'MEHMET EROĞLU', 'İLÇE SEÇİM İŞLERİ BAŞKANI'],
+  ['yasin_tunc', 'YASİN TUNÇ', 'İLÇE TANITIM MEDYA BAŞKANI'], ['selcuk_yildizer', 'SELÇUK YILDIZER', 'İLÇE DIŞ İLİŞKİLER VE DERNEKLER BAŞKANI'],
+  ['sinan_erdemir', 'SİNAN ERDEMİR', 'İLÇE SOSYAL İŞLER BAŞKANI'], ['sadettin_celik', 'SADETTİN ÇELİK', 'İLÇE YEREL YÖNETİMLER BAŞKANI'],
+  ['suleyman_akbiyik', 'SÜLEYMAN AKBIYIK', 'İLÇE EKONOMİ İŞLER BAŞKANI'], ['seref_haldan', 'ŞEREF HALDAN', 'İLÇE HALKLA İLİŞKİLER VE İNSAN KAYNAKLARI BAŞKANI'],
+  ['orhan_naktar', 'ORHAN NAKTAR', 'İLÇE MALİ VE İDARİ İŞLER BAŞKANI'], ['nilgun_dogru', 'NİLGÜN DOĞRU', 'İLÇE ARAŞTIRMA VE GELİŞTİRME BAŞKANI'],
+  ['osman_coban', 'OSMAN ÇOBAN', 'KÜLTÜR VE TURİZM BAŞKANI'], ['cemali_karabulut', 'CEMALİ KARABULUT', 'İLÇE SEKRETERİ'],
+  ['ramazan_turan', 'RAMAZAN TURAN', 'İLÇE ŞEHİRCİLİK VE ÇEVRE BAŞKANI'], ['hasan_mert', 'HASAN MERT', 'İLÇE TARIM İŞLERİ BAŞKANI'],
+  ['kerim_arikan', 'KERİM ARIKAN', 'İLÇE BİLİM VE TEKNOLOJİ BAŞKANI'], ['eray_yildiz_unlu', 'ERAY YILDIZ ÜNLÜ', 'KADIN KOLLARI BAŞKANI'],
+  ['osman_tez', 'OSMAN TEZ', 'GENÇLİK KOLLARI BAŞKANI']];
+const titleTr = s0 => String(s0).toLocaleLowerCase('tr-TR').split(' ').map(w => w === 've' ? w : w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1)).join(' ');
+async function yurutmeMigrate20261216(env) {
+  const FLAG = '__mig_yurutme_20261216__';
+  if (await env.SUBSCRIPTIONS.get(FLAG)) return;
+  const org = await getJson(env, K.org, null);
+  if (org) {
+    const inY = new Set(YURUTME_20261216.map(x => x[0]));
+    const prev = Array.isArray(org.yurutme) ? org.yurutme : [];
+    const dropped = prev.filter(x => x && x.username && !inY.has(x.username)).map(x => x.username);
+    org.yurutme = YURUTME_20261216.map(([username, name, role]) => ({ ...(prev.find(x => x.username === username) || {}), username, name, role }));
+    org.groups = org.groups || {};
+    for (const u of inY) org.groups[u] = 'yurutme';
+    for (const u of dropped) org.groups[u] = 'yonetim';
+    const yon = Array.isArray(org.yonetim) ? org.yonetim : [];
+    const head = YURUTME_20261216.map(([username, name, role]) => ({ ...(yon.find(x => x.username === username) || {}), username, name, role: titleTr(role) }));
+    const rest = yon.filter(x => !(x && inY.has(x.username))).map(x => dropped.includes(x.username) ? { ...x, role: 'İlçe Yönetim Kurulu Üyesi' } : x);
+    org.yonetim = [...head, ...rest];
+    org.updatedAt = new Date().toISOString();
+    await putJson(env, K.org, org);
+    // Panelden elle grup verilmiş hesaplar da yeni duruma çekilir
+    const overrides = await getJson(env, K.overrides, {}); let oc = false;
+    for (const [u, o] of Object.entries(overrides)) {
+      if (!o || !o.group) continue;
+      if (inY.has(u) && o.group !== 'yurutme' && ['yonetim', 'yurutme'].includes(o.group)) { o.group = 'yurutme'; oc = true; }
+      if (dropped.includes(u) && o.group === 'yurutme') { o.group = 'yonetim'; oc = true; }
+    }
+    if (oc) await putJson(env, K.overrides, overrides);
+  }
+  // Yönetim Kurulu başkan listesindeki görev unvanları
+  const leaders = await getJson(env, K.leaders, []); let ch = false;
+  const byName = new Map(YURUTME_20261216.map(([, name, role]) => [name, titleTr(role)]));
+  for (const l of leaders) {
+    if (l.branch !== 'Yönetim Kurulu') continue;
+    const n = normalizeName(l.name);
+    if (byName.has(n)) { if (l.role !== byName.get(n)) { l.role = byName.get(n); ch = true; } }
+    else if (['ADİL KEREM', 'NURCAN SOLAK', 'AHMET DUMANCI'].includes(n) && l.role !== 'Yönetim Kurulu Üyesi') { l.role = 'Yönetim Kurulu Üyesi'; ch = true; }
+  }
+  if (ch) await putJson(env, K.leaders, leaders);
+  await env.SUBSCRIPTIONS.put(FLAG, '1');
+}
 // 05.12.2026 görev değişikliği (bir kez): İlçe Teşkilat Başkanı Hüseyin İlkay Güneş; Soner Kurucan yürütmeden çıkar, yönetim kurulu üyesi; Mali ve İdari İşler boş
-async function teskilatMigrate(env) {
+async function teskilatMigrate(env) { await teskilatMigrate20261205(env); await yurutmeMigrate20261216(env); }
+async function teskilatMigrate20261205(env) {
   const FLAG = '__mig_teskilat_20261205__';
   if (await env.SUBSCRIPTIONS.get(FLAG)) return;
   const org = await getJson(env, K.org, null);
