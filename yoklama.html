@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#123c7c">
+  <title>Toplantı Yoklaması • AK Parti Kepez İlçe Başkanlığı</title>
+  <link rel="icon" href="assets/logo.png">
+  <style>
+    :root { --brand:#f28c00; --brand2:#123c7c; --brand3:#1d5fb8; --line:#e5eaf1; --muted:#64748b; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; background:linear-gradient(160deg,var(--brand2),var(--brand3) 55%,#f28c00 140%); color:#0f172a; display:flex; justify-content:center; padding:18px 14px calc(18px + env(safe-area-inset-bottom)); -webkit-font-smoothing:antialiased; }
+    .card { width:100%; max-width:520px; background:#fff; border-radius:22px; padding:22px 20px; box-shadow:0 20px 50px rgba(0,0,0,.25); align-self:flex-start; }
+    .head { display:flex; align-items:center; gap:12px; margin-bottom:6px; } .head img { width:54px; height:54px; object-fit:contain; }
+    h1 { margin:0; font-size:1.25rem; color:var(--brand2); } .sub { color:var(--muted); font-size:.9rem; margin:4px 0 16px; }
+    label { display:block; font-weight:700; font-size:.86rem; color:#334155; margin:12px 0 5px; }
+    input, select, textarea { width:100%; font:inherit; font-size:16px; padding:12px; border:1.5px solid var(--line); border-radius:12px; background:#f8fafc; }
+    input:focus, select:focus, textarea:focus { outline:none; border-color:var(--brand3); background:#fff; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; } @media (max-width:420px) { .row { grid-template-columns:1fr; } }
+    .chk { display:flex; gap:10px; align-items:center; font-weight:600; margin-top:12px; } .chk input { width:22px; height:22px; }
+    .kvkk { font-size:.78rem; color:var(--muted); margin-top:12px; line-height:1.45; }
+    .btn { margin-top:16px; width:100%; min-height:54px; border:0; border-radius:14px; background:var(--brand); color:#fff; font:inherit; font-weight:800; font-size:1.06rem; cursor:pointer; box-shadow:0 6px 16px rgba(242,140,0,.3); }
+    .btn:disabled { opacity:.6; } .err { color:#b91c1c; font-weight:700; margin-top:10px; min-height:1em; }
+    .ok { text-align:center; padding:26px 6px; } .ok .big { font-size:56px; } .ok h2 { color:var(--brand2); margin:8px 0; }
+    .hp { position:absolute; left:-9999px; }
+    .big-in { font-size:22px; letter-spacing:.06em; text-align:center; } .cnt { text-align:center; color:var(--muted); margin-top:10px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="head"><img src="assets/logo.png" alt="AK Parti"><div><h1 id="bas">Toplantı Yoklaması</h1><div class="sub" id="trh" style="margin:2px 0 0"></div></div></div>
+    <p class="sub" id="grp"></p>
+    <form id="f">
+      <label for="tel">Telefon numaranız (başında 0 olmadan, 10 hane)</label>
+      <input id="tel" class="big-in" inputmode="numeric" maxlength="10" placeholder="5xxxxxxxxx" autocomplete="tel-national" required>
+      <button class="btn" type="submit">Yoklamaya Katıl</button><div class="err" id="err"></div>
+    </form>
+    <div class="ok" id="ok" hidden><div class="big">✅</div><h2>Hoş geldiniz</h2><p id="okt">Yoklama girişiniz alındı.</p></div>
+    <div class="cnt" id="cnt"></div>
+  </div>
+  <script>
+    const API='https://ak-parti-kepez-push.aytride.workers.dev'; const P=new URLSearchParams(location.search); const T=P.get('t'), K=P.get('k');
+    const U=`${API}/zv/public/yoklama/${encodeURIComponent(T||'')}?k=${encodeURIComponent(K||'')}`; const f=document.getElementById('f'), err=document.getElementById('err');
+    const load=()=>fetch(U).then(r=>r.json()).then(d=>{if(!d.ok){document.getElementById('bas').textContent='Toplantı bulunamadı'; f.hidden=true; return;} document.getElementById('bas').textContent=d.baslik; document.getElementById('trh').textContent=d.tarih?new Date(d.tarih).toLocaleString('tr-TR',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}):''; document.getElementById('grp').textContent='Katılımcılar: '+d.gruplar.join(', '); document.getElementById('cnt').textContent=`Şu ana kadar ${d.katilan} / ${d.hedef} kişi katıldı.`;}).catch(()=>{err.textContent='Bağlantı kurulamadı, sayfayı yenileyin.';});
+    load();
+    document.getElementById('tel').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').replace(/^0+/,'').slice(0,10);});
+    f.addEventListener('submit',async e=>{e.preventDefault(); err.textContent=''; const tel=document.getElementById('tel').value; if(!/^5\d{9}$/.test(tel)){err.textContent='Numaranızı başında 0 olmadan 10 hane yazın. Örnek: 5443375101'; return;}
+      const btn=f.querySelector('.btn'); btn.disabled=true; btn.textContent='Gönderiliyor…';
+      try{const r=await fetch(U,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tel})}); const d=await r.json().catch(()=>({}));
+        if(r.status===404&&d.error==='not_in_list')throw new Error('Bu numara bu toplantının katılımcı listesinde bulunamadı. Lütfen görevliye başvurun.'); if(r.status===429)throw new Error('Çok fazla deneme yapıldı, biraz sonra tekrar deneyin.'); if(!r.ok)throw new Error('Kaydedilemedi, tekrar deneyin.');
+        f.hidden=true; document.getElementById('ok').hidden=false; document.getElementById('okt').textContent=`Sayın ${d.ad}, yoklama girişiniz alındı. Teşekkür ederiz.`; load();}
+      catch(x){err.textContent=x.message; btn.disabled=false; btn.textContent='Yoklamaya Katıl';}});
+  </script>
+</body>
+</html>

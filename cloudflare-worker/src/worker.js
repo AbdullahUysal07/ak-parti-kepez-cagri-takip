@@ -1306,13 +1306,13 @@ async function handle(request, env, ctx) {
   }
 
   // Ziyaretçi QR paneli (girişsiz) ve yazdırılabilir ziyaret planı
-  if (path.startsWith('/zv/public/') || path.startsWith('/zv/p/')) { const r = await zvPublic(request, env, path, method, url); if (r) return r; }
+  if (path.startsWith('/zv/public/') || path.startsWith('/zv/p/') || (path.startsWith('/zv/evrak/') && method === 'GET')) { const r = await zvPublic(request, env, path, method, url); if (r) return r; }
   // Yerel ziyaret yazılımı entegrasyonu: gizli anahtar KV'de (__integration_token__), yalnızca duyuru ekleme/silme yetkisi
   const integ = await integrationAuth(request, env);
   if (integ) {
     const isAnnPost = path === '/announcements' && method === 'POST';
     const isAnnDel = path.startsWith('/announcements/') && method === 'DELETE' && !path.endsWith('/read') && !path.endsWith('/like');
-    if (!isAnnPost && !isAnnDel && path !== '/zv/import' && path !== '/zv/mailtest') return json({ error: 'forbidden' }, 403);
+    if (!isAnnPost && !isAnnDel && path !== '/zv/import' && path !== '/zv/mailtest' && !(path === '/zv/evrak' && method === 'POST')) return json({ error: 'forbidden' }, 403);
   }
   const user = integ || await authUser(request, env);
   if (!user) return json({ error: 'unauthorized' }, 401);
@@ -2456,7 +2456,9 @@ const ZV_DEFAULT_NAMES = ['AYSE OZYURT'];
 const APP_URL = 'https://abdullahuysal07.github.io/ak-parti-kepez-cagri-takip/';
 
 const zvEmpty = () => ({ seq: { z: 0, t: 0, k: 0, p: 0, d: 0 }, komisyonlar: [], ziyaretciler: [], talepler: [], planlar: [] });
-async function zvLoad(env) { const d = await getJson(env, ZV_KEY, null); return d && d.seq ? d : zvEmpty(); }
+const ZV_LISTS = ['uyeler', 'silinen', 'mahalleler', 'hafiza', 'toplantilar', 'sandiklar', 'evraklar'];
+function zvFix(d) { for (const k of ZV_LISTS) if (!Array.isArray(d[k])) d[k] = []; if (!d.dogum || typeof d.dogum !== 'object') d.dogum = {}; for (const k of ['u', 'h', 'm', 'o', 's', 'e']) d.seq[k] = d.seq[k] || 0; return d; }
+async function zvLoad(env) { const d = await getJson(env, ZV_KEY, null); return zvFix(d && d.seq ? d : zvEmpty()); }
 async function zvSave(env, d) { await putJson(env, ZV_KEY, d); }
 const zvNext = (d, k) => (d.seq[k] = (d.seq[k] || 0) + 1);
 const zvNorm = v => nobetNorm(v);
@@ -2504,6 +2506,13 @@ function zvView(d, user) {
     ziyaretciler: d.ziyaretciler.map(z => ({ ...z, tc: undefined, tcMask: zvMaskTc(z.tc) })),
     talepler: d.talepler,
     planlar: d.planlar.map(p => ({ ...p, gorevliler: zvSortManagers(d, p.gorevliler), items: p.items.map(it => ({ ...it, gorevliler: zvSortManagers(d, it.gorevliler || []) })) })),
+    uyeler: d.uyeler.map(u => ({ ...u, tc: undefined, tcMask: zvMaskTc(u.tc) })),
+    mahalleler: d.mahalleler,
+    hafiza: d.hafiza.map(h => ({ ...h, tc: undefined, tcMask: zvMaskTc(h.tc) })),
+    toplantilar: d.toplantilar.map(t => ({ ...t, k: undefined })),
+    sandiklar: d.sandiklar,
+    evraklar: d.evraklar.map(e => ({ ...e, k: undefined })),
+    dogum: d.dogum,
     mail: { ready: false }
   };
 }
@@ -2512,11 +2521,11 @@ function zvView(d, user) {
 function b64utf8(s) { const b = encoder.encode(s); let bin = ''; for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]); return btoa(bin); }
 const mimeWord = s => /^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64utf8(s)}?=`;
 function wrap76(s) { return s.replace(/.{1,76}/g, '$&\r\n'); }
-async function smtpSend(env, { to, subject, html }) {
+const zvMailOk = x => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(x || '').trim());
+// Tek SMTP bağlantısında birden çok ileti (her biri kendi alıcılarıyla). Dönüş: her ileti için true/false
+async function smtpSendMany(env, msgs) {
   const user = env.SMTP_USER, pass = env.SMTP_PASS;
   if (!user || !pass) throw new Error('mail_not_configured');
-  const list = (Array.isArray(to) ? to : [to]).map(x => String(x || '').trim()).filter(x => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x));
-  if (!list.length) throw new Error('no_recipient');
   const sock = connect({ hostname: env.SMTP_HOST || 'smtp.gmail.com', port: Number(env.SMTP_PORT || 465) }, { secureTransport: 'on', allowHalfOpen: false });
   const w = sock.writable.getWriter(); const r = sock.readable.getReader(); const dec = new TextDecoder();
   let buf = '';
@@ -2528,34 +2537,51 @@ async function smtpSend(env, { to, subject, html }) {
     }
   };
   const cmd = async (line, ok) => { if (line != null) await w.write(encoder.encode(line + '\r\n')); const resp = await read(); if (ok && !ok.includes(Number(resp.slice(0, 3)))) throw new Error('smtp ' + resp.slice(0, 120)); return resp; };
+  const out = [];
   try {
     await cmd(null, [220]);
     await cmd('EHLO kepez.workers.dev', [250]);
     await cmd('AUTH PLAIN ' + b64utf8('\0' + user + '\0' + pass), [235]);
-    await cmd(`MAIL FROM:<${user}>`, [250]);
-    for (const x of list) await cmd(`RCPT TO:<${x}>`, [250, 251]);
-    await cmd('DATA', [354]);
-    const boundary = 'b' + bytesToHex(crypto.getRandomValues(new Uint8Array(8)));
-    const msg = [
-      `From: ${mimeWord('AK Parti Kepez İlçe Başkanlığı')} <${user}>`,
-      `To: ${list.length === 1 ? list[0] : 'undisclosed-recipients:;'}`,
-      `Subject: ${mimeWord(subject)}`,
-      `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
-      `Message-ID: <${crypto.randomUUID()}@kepez.workers.dev>`,
-      'MIME-Version: 1.0',
-      `Content-Type: multipart/alternative; boundary="${boundary}"`,
-      '',
-      `--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
-      wrap76(b64utf8(html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|tr|h\d|div)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim())),
-      `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
-      wrap76(b64utf8(html)),
-      `--${boundary}--`, ''
-    ].join('\r\n');
-    await w.write(encoder.encode(msg + '\r\n.\r\n'));
-    await cmd(null, [250]);
+    for (const m of msgs) {
+      const list = (Array.isArray(m.to) ? m.to : [m.to]).map(x => String(x || '').trim()).filter(zvMailOk);
+      if (!list.length) { out.push(false); continue; }
+      try {
+        await cmd(`MAIL FROM:<${user}>`, [250]);
+        let okR = 0; for (const x of list) { const resp = await cmd(`RCPT TO:<${x}>`); if ([250, 251].includes(Number(resp.slice(0, 3)))) okR++; }
+        if (!okR) { await cmd('RSET', [250]); out.push(false); continue; }
+        await cmd('DATA', [354]);
+        const boundary = 'b' + bytesToHex(crypto.getRandomValues(new Uint8Array(8)));
+        const html = m.html;
+        const msg = [
+          `From: ${mimeWord('AK Parti Kepez İlçe Başkanlığı')} <${user}>`,
+          `To: ${list.length === 1 ? list[0] : 'undisclosed-recipients:;'}`,
+          `Subject: ${mimeWord(m.subject)}`,
+          `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
+          `Message-ID: <${crypto.randomUUID()}@kepez.workers.dev>`,
+          'MIME-Version: 1.0',
+          `Content-Type: multipart/alternative; boundary="${boundary}"`,
+          '',
+          `--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
+          wrap76(b64utf8(html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|tr|h\d|div)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim())),
+          `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
+          wrap76(b64utf8(html)),
+          `--${boundary}--`, ''
+        ].join('\r\n');
+        await w.write(encoder.encode(msg.replace(/\r\n\./g, '\r\n..') + '\r\n.\r\n'));
+        await cmd(null, [250]);
+        out.push(true);
+      } catch (e) { if (String(e.message).startsWith('smtp_closed')) throw e; try { await cmd('RSET'); } catch (x) {} out.push(false); }
+    }
     try { await cmd('QUIT'); } catch (e) {}
-    return list.length;
+    return out;
   } finally { try { await sock.close(); } catch (e) {} }
+}
+async function smtpSend(env, { to, subject, html }) {
+  const list = (Array.isArray(to) ? to : [to]).filter(zvMailOk);
+  if (!list.length) throw new Error('no_recipient');
+  const [ok] = await smtpSendMany(env, [{ to: list, subject, html }]);
+  if (!ok) throw new Error('smtp_rejected');
+  return list.length;
 }
 function zvMailHtml(baslik, icerik) {
   return `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:680px;margin:0 auto;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden">
@@ -2565,6 +2591,62 @@ function zvMailHtml(baslik, icerik) {
 }
 async function zvMail(env, to, subject, baslik, icerik) {
   try { return { ok: true, n: await smtpSend(env, { to, subject, html: zvMailHtml(baslik, icerik) }) }; } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+}
+
+
+// ------------------------------ Üyeler / kurumsal hafıza --------------------------------
+const zvPk = t => String(t || '').replace(/\D/g, '').slice(-10);
+const ZV_YOKLAMA_GRUPLARI = [
+  { key: 'uyeler', label: 'Normal Üyeler' }, { key: 'komisyonlar', label: 'Komisyon Üyeleri / Başkanları' },
+  { key: 'mahalle_baskanlari', label: 'Mahalle Başkanları', kategori: 'Mahalle Başkanları' }, { key: 'meclis_uyeleri', label: 'Meclis Üyeleri', kategori: 'Meclis Üyeleri' },
+  { key: 'ilce_baskanlari', label: 'İlçe Başkanları', kategori: 'İlçe Başkanları' }, { key: 'yonetim_kurullari', label: 'Yönetim Kurulları', kategori: 'Yönetim Kurulları' },
+  { key: 'musahitler', label: 'Müşahitler', kategori: 'Müşahitler' }, { key: 'il_yonetim_uyeleri', label: 'İl Yönetim Üyeleri', kategori: 'İl Yönetim Üyeleri' },
+  { key: 'milletvekilleri', label: 'Milletvekilleri', kategori: 'Milletvekilleri' }
+];
+function zvDateNorm(v) {
+  const t = String(v == null ? '' : v).trim(); if (!t) return '';
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = t.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/); if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  if (/^\d{4,5}(\.0+)?$/.test(t)) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(Number(t)) * 864e5); return d.toISOString().slice(0, 10); }
+  return '';
+}
+function zvEnsureMahalle(d, ad) { ad = clean(ad, 80); if (!ad) return; if (!d.mahalleler.some(m => m.ad.toLocaleUpperCase('tr') === ad.toLocaleUpperCase('tr'))) d.mahalleler.push({ id: zvNext(d, 'm'), ad, bolge: '', notlar: '' }); }
+function zvAddKaynak(old, k) { const parts = String(old || '').split(',').map(x => x.trim()).filter(Boolean); if (k && !parts.includes(k)) parts.push(k); return parts.join(', '); }
+// Telefonla eşleşen üyeyi günceller (boş alanlar eskiyi korur) ya da yeni üye ekler
+function zvUpsertUye(d, f, kaynak, opts = {}) {
+  const tel = clean(f.tel, 30), ad = clean(f.ad, 120); const pk = zvPk(tel);
+  if (!ad || pk.length < 10) return null;
+  if (opts.auto && d.silinen.includes(pk)) return null;
+  if (!opts.auto) d.silinen = d.silinen.filter(x => x !== pk);
+  const vals = { ad, tel, eposta: clean(f.eposta, 160), adres: clean(f.adres, 300), tc: clean(f.tc, 11).replace(/\D/g, ''), mahalle: clean(f.mahalle, 80), sandik: clean(f.sandik, 20), dogum: zvDateNorm(f.dogum), notlar: clean(f.notlar, 600) };
+  if (vals.mahalle) zvEnsureMahalle(d, vals.mahalle);
+  let u = d.uyeler.find(x => zvPk(x.tel) === pk);
+  if (u) { for (const [k, v] of Object.entries(vals)) if (v) u[k] = v; if (f.engelli !== undefined && f.engelli !== null) u.engelli = !!f.engelli; u.kaynak = zvAddKaynak(u.kaynak, kaynak); u.guncel = zvTrNow(); return u; }
+  u = { id: zvNext(d, 'u'), ...vals, engelli: !!f.engelli, kaynak: kaynak || 'Manuel', at: zvTrNow() };
+  d.uyeler.push(u); return u;
+}
+function zvParticipants(d, groups) {
+  const out = []; const seen = new Set();
+  const add = (g, ad, tel, kaynak, gorev) => { const pk = zvPk(tel); if (pk.length < 10) return; const key = g.key + ':' + pk; if (seen.has(key)) return; seen.add(key); out.push({ grup: g.key, grupAd: g.label, ad, tel: pk, kaynak, gorev: gorev || '' }); };
+  for (const key of groups) {
+    const g = ZV_YOKLAMA_GRUPLARI.find(x => x.key === key); if (!g) continue;
+    if (key === 'uyeler') d.uyeler.forEach(u => add(g, u.ad, u.tel, 'Üye', u.kaynak));
+    else if (key === 'komisyonlar') d.komisyonlar.forEach(k => add(g, k.baskan, k.tel, 'Komisyon', k.ad));
+    else d.hafiza.filter(h => h.kategori === g.kategori).forEach(h => add(g, h.ad, h.tel, 'Kurumsal Hafıza', h.gorev || h.kategori));
+  }
+  return out;
+}
+const zvToplantiOzet = (d, t) => { const parts = zvParticipants(d, t.gruplar); const hedef = t.hedef || parts.length || 1; const katilan = new Set(t.yoklama.map(y => y.tel || y.ad)).size; return { hedef, katilan, oran: Math.round(katilan / hedef * 100) }; };
+function zvBirthdayHtml(ad) { return `<p>Sayın <strong>${zvEsc(ad)}</strong>,</p><p>AK Parti Kepez İlçe Başkanlığı olarak doğum gününüzü en içten dileklerimizle tebrik ederiz.</p><p>Sağlık, huzur ve başarılarla dolu nice yaşlar diler; teşkilat ailemiz adına selam ve muhabbetlerimizi sunarız.</p><div style="margin-top:18px;padding:14px;border-left:5px solid #f5a400;background:#fff8e5"><strong>AK Parti Kepez İlçe Başkanlığı</strong></div>`; }
+async function zvSendPersonal(env, list) {
+  // list: [{to, subject, title, html}] — 40'lık bağlantılarla
+  const res = [];
+  for (let i = 0; i < list.length; i += 40) {
+    const part = list.slice(i, i + 40);
+    try { res.push(...await smtpSendMany(env, part.map(m => ({ to: m.to, subject: m.subject, html: zvMailHtml(m.title, m.html) })))); }
+    catch (e) { part.forEach(() => res.push(false)); if (String(e.message) === 'mail_not_configured') break; }
+  }
+  return res;
 }
 
 // ------------------------------ Talep bildirimi --------------------------------------
@@ -2596,6 +2678,7 @@ async function zvAddTalep(env, d, b, byUser, kaynak) {
   const z = { id: zvNext(d, 'z'), ad, tel, eposta: clean(b.eposta, 160), adres: clean(b.adres, 300), tc: clean(b.tc, 11).replace(/\D/g, ''), dogum: clean(b.dogum, 10), engelli: !!b.engelli, uye: b.uye === 'Evet' ? 'Evet' : 'Hayır', at: zvTrNow(), kaynak };
   const t = { id: zvNext(d, 't'), zid: z.id, kid: kom.id, detay, durum: 'Bekleyen', nobetci: kaynak === 'panel' ? 'Ziyaretçi Paneli (QR)' : clean(b.nobetci, 120) || (byUser && byUser.name) || '', by: byUser ? byUser.username : '', at: z.at, kaynak };
   d.ziyaretciler.push(z); d.talepler.push(t);
+  zvUpsertUye(d, { ad: z.ad, tel: z.tel, eposta: z.eposta, adres: z.adres, tc: z.tc, dogum: z.dogum, engelli: z.engelli || null }, z.uye === 'Evet' ? 'Talep Kaydı, Üyelik Talebi' : 'Talep Kaydı', { auto: true });
   return { z, t, kom };
 }
 
@@ -2648,7 +2731,7 @@ function zvMergePlan(d, b) {
   let p = d.planlar.find(x => x.tarih === tarih);
   if (!p) { p = { id: zvNext(d, 'p'), tarih, not: '', gorevliler: [], items: [], maps: '', mail: 0, durum: 'Planlandı', saat: '20:00', at: zvTrNow() }; d.planlar.push(p); }
   const not = clean(b.not, 2000); if (not && !p.not.includes(not)) p.not = (p.not + '\n' + not).trim();
-  for (const it of items) { it.id = zvNext(d, 'd'); p.items.push(it); }
+  for (const it of items) { it.id = zvNext(d, 'd'); p.items.push(it); if (zvPk(it.tel).length === 10) zvUpsertUye(d, { ad: it.ad, tel: it.tel, adres: it.adres }, 'Ziyaret Planı', { auto: true }); }
   p.gorevliler = zvSortManagers(d, [...p.gorevliler, ...gor, ...items.flatMap(i => i.gorevliler)]);
   p.maps = zvMaps(p.items); p.mail = 0; p.durum = 'Planlandı'; p.tamamAt = '';
   return { plan: p };
@@ -2705,6 +2788,33 @@ async function zvPublic(request, env, path, method, url) {
     if (sek.length) { try { await pushToUsers(env, sek, { title: '📥 QR panelinden yeni talep', body: `${r.z.ad} → ${r.kom.ad}`, url: './?ac=zv' }); } catch (e) {} }
     return json({ ok: true });
   }
+  const ym = /^\/zv\/public\/yoklama\/(\d+)$/.exec(path);
+  if (ym) {
+    const d = await zvLoad(env); const t = d.toplantilar.find(x => x.id === Number(ym[1]));
+    if (!t || t.k !== url.searchParams.get('k')) return json({ error: 'not_found' }, 404);
+    if (method === 'GET') { const o = zvToplantiOzet(d, t); return json({ ok: true, baslik: t.baslik, tarih: t.tarih, katilan: o.katilan, hedef: o.hedef, gruplar: t.gruplar.map(g => (ZV_YOKLAMA_GRUPLARI.find(x => x.key === g) || {}).label || g) }); }
+    if (method === 'POST') {
+      const ip = request.headers.get('CF-Connecting-IP') || 'x';
+      const rk = '__zv_rl__:y:' + (await sha256Hex(ip)).slice(0, 16) + ':' + new Date().toISOString().slice(0, 15);
+      const n = Number(await env.SUBSCRIPTIONS.get(rk) || 0); if (n >= 12) return json({ error: 'rate_limited' }, 429);
+      await env.SUBSCRIPTIONS.put(rk, String(n + 1), { expirationTtl: 1200 });
+      let b = {}; try { b = await request.json(); } catch (e) {}
+      const raw = String(b.tel || '').replace(/\D/g, '');
+      if (!/^5\d{9}$/.test(raw)) return json({ error: 'bad_phone' }, 400);
+      const p = zvParticipants(d, t.gruplar).find(x => x.tel === raw);
+      if (!p) return json({ error: 'not_in_list' }, 404);
+      if (!t.yoklama.some(y => y.tel === raw)) { t.yoklama.push({ ad: p.ad, tel: raw, grup: p.grupAd, kaynak: p.kaynak, yontem: 'QR + Telefon', at: zvTrNow() }); await zvSave(env, d); }
+      return json({ ok: true, ad: p.ad });
+    }
+  }
+  const ev = /^\/zv\/evrak\/(\d+)$/.exec(path);
+  if (ev && method === 'GET') {
+    const d = await zvLoad(env); const e = d.evraklar.find(x => x.id === Number(ev[1]));
+    if (!e || e.k !== url.searchParams.get('k') || !env.VISIT_IMAGES) return new Response('Evrak bulunamadı', { status: 404 });
+    const buf = await env.VISIT_IMAGES.get('ev:' + e.id, 'arrayBuffer'); if (!buf) return new Response('Evrak bulunamadı', { status: 404 });
+    const fname = encodeURIComponent(e.dosya || 'evrak');
+    return new Response(buf, { headers: { 'Content-Type': e.type || 'application/octet-stream', 'Content-Disposition': `${url.searchParams.get('dl') ? 'attachment' : 'inline'}; filename*=UTF-8''${fname}`, 'Cache-Control': 'private, max-age=300', ...corsHeaders() } });
+  }
   const pm = /^\/zv\/p\/(\d+)$/.exec(path);
   if (pm && method === 'GET') {
     const html = await zvPlanPage(env, await zvLoad(env), Number(pm[1]), url.searchParams.get('k') || '');
@@ -2722,9 +2832,11 @@ async function zvRoute(request, env, user, path, method, url, body) {
   if (path === '/zv/import' && method === 'POST') {
     if (!admin) return json({ error: 'forbidden' }, 403);
     const b = await body();
-    if (!b || !b.seq || !Array.isArray(b.komisyonlar)) return json({ error: 'bad_data' }, 400);
-    if (d.talepler.length && !b.force) return json({ error: 'already_has_data', talepler: d.talepler.length }, 409);
-    await zvSave(env, b); return json({ ok: true, counts: { komisyon: b.komisyonlar.length, ziyaretci: b.ziyaretciler.length, talep: b.talepler.length, plan: b.planlar.length } });
+    if (!b || !b.seq || (b.part !== 'ek' && !Array.isArray(b.komisyonlar))) return json({ error: 'bad_data' }, 400);
+    if (b.part !== 'ek' && d.talepler.length && !b.force) return json({ error: 'already_has_data', talepler: d.talepler.length }, 409);
+    if (b.part === 'ek' && d.uyeler.length && !b.force) return json({ error: 'already_has_data', uyeler: d.uyeler.length }, 409);
+    if (b.part === 'ek') { for (const k of [...ZV_LISTS, 'dogum']) if (b[k] !== undefined) d[k] = b[k]; for (const k of ['u', 'h', 'm', 'o', 's', 'e']) d.seq[k] = Math.max(d.seq[k] || 0, (b.seq && b.seq[k]) || 0); await zvSave(env, d); return json({ ok: true, counts: Object.fromEntries(ZV_LISTS.map(k => [k, (d[k] || []).length])) }); }
+    await zvSave(env, zvFix(b)); return json({ ok: true, counts: { komisyon: b.komisyonlar.length, ziyaretci: b.ziyaretciler.length, talep: b.talepler.length, plan: b.planlar.length } });
   }
   if (path === '/zv/kayit' && method === 'POST') {
     const b = await body(); const r = await zvAddTalep(env, d, b, user, 'sekreterlik');
@@ -2804,6 +2916,101 @@ async function zvRoute(request, env, user, path, method, url, body) {
     const b = await body(); const to = clean(b.to, 160) || env.SMTP_USER;
     const r = await zvMail(env, to, 'Kepez Çağrı e-posta testi', 'E-posta testi', '<p>Bu bir deneme e-postasıdır. Bulut sisteminden e-posta gönderimi çalışıyor.</p>');
     return json({ ok: r.ok, error: r.error || '' });
+  }
+
+  // ---- Üyeler ----
+  if (path === '/zv/uye' && method === 'PUT') {
+    const b = await body(); let u;
+    if (b.id) {
+      u = d.uyeler.find(x => x.id === Number(b.id)); if (!u) return json({ error: 'not_found' }, 404);
+      for (const [f, m] of [['ad', 120], ['tel', 30], ['eposta', 160], ['adres', 300], ['mahalle', 80], ['sandik', 20], ['notlar', 600]]) if (b[f] !== undefined) u[f] = clean(b[f], m);
+      if (b.dogum !== undefined) u.dogum = zvDateNorm(b.dogum); if (b.engelli !== undefined) u.engelli = !!b.engelli;
+      if (b.tc) u.tc = clean(b.tc, 11).replace(/\D/g, ''); if (u.mahalle) zvEnsureMahalle(d, u.mahalle); u.guncel = zvTrNow();
+    } else { u = zvUpsertUye(d, b, 'Manuel'); if (!u) return json({ error: 'missing_fields' }, 400); }
+    return done({ id: u.id });
+  }
+  if (path === '/zv/uye' && method === 'DELETE') { const id = Number(url.searchParams.get('id')); const u = d.uyeler.find(x => x.id === id); if (u) { const pk = zvPk(u.tel); if (pk && !d.silinen.includes(pk)) d.silinen.push(pk); } d.uyeler = d.uyeler.filter(x => x.id !== id); return done(); }
+  if (path === '/zv/uye/toplu' && method === 'POST') {
+    const b = await body(); let n = 0, bad = 0;
+    for (const r of (b.rows || []).slice(0, 5000)) { if (zvUpsertUye(d, r, clean(b.kaynak, 60) || 'Excel Aktarımı')) n++; else bad++; }
+    return done({ added: n, skipped: bad });
+  }
+  // ---- Mahalleler ----
+  if (path === '/zv/mahalle' && method === 'POST') { const b = await body(); const ad = clean(b.ad, 80); if (!ad) return json({ error: 'missing_fields' }, 400); zvEnsureMahalle(d, ad); const m = d.mahalleler.find(x => x.ad.toLocaleUpperCase('tr') === ad.toLocaleUpperCase('tr')); m.bolge = clean(b.bolge, 80) || m.bolge; m.notlar = clean(b.notlar, 300) || m.notlar; return done(); }
+  if (path === '/zv/mahalle' && method === 'DELETE') { const id = Number(url.searchParams.get('id')); d.mahalleler = d.mahalleler.filter(x => x.id !== id); return done(); }
+  // ---- Kurumsal hafıza ----
+  const hzFields = [['kategori', 60], ['ad', 120], ['gorev', 120], ['tel', 30], ['eposta', 160], ['mahalle', 80], ['sandik', 20], ['bolge', 80], ['kurum', 120], ['adres', 300], ['notlar', 600]];
+  const hzSet = (h, b) => { for (const [f, m] of hzFields) if (b[f] !== undefined) h[f] = clean(b[f], m); if (b.tc) h.tc = clean(b.tc, 11).replace(/\D/g, ''); if (h.mahalle) zvEnsureMahalle(d, h.mahalle); };
+  if (path === '/zv/hafiza' && method === 'PUT') {
+    const b = await body(); let h = b.id ? d.hafiza.find(x => x.id === Number(b.id)) : null;
+    if (b.id && !h) return json({ error: 'not_found' }, 404);
+    if (!h) { if (!clean(b.ad, 120) || !clean(b.kategori, 60)) return json({ error: 'missing_fields' }, 400); h = { id: zvNext(d, 'h'), at: zvTrNow() }; d.hafiza.push(h); }
+    hzSet(h, b); return done({ id: h.id });
+  }
+  if (path === '/zv/hafiza' && method === 'DELETE') { const id = Number(url.searchParams.get('id')); d.hafiza = d.hafiza.filter(x => x.id !== id); return done(); }
+  if (path === '/zv/hafiza/toplu' && method === 'POST') {
+    const b = await body(); let n = 0, upd = 0;
+    for (const r of (b.rows || []).slice(0, 5000)) {
+      const kat = clean(r.kategori, 60) || clean(b.kategori, 60); const ad = clean(r.ad, 120); if (!kat || !ad) continue;
+      const pk = zvPk(r.tel); let h = d.hafiza.find(x => x.kategori === kat && ((pk.length === 10 && zvPk(x.tel) === pk) || (!pk && x.ad === ad)));
+      if (h) upd++; else { h = { id: zvNext(d, 'h'), at: zvTrNow() }; d.hafiza.push(h); n++; }
+      hzSet(h, { ...r, kategori: kat });
+    }
+    return done({ added: n, updated: upd });
+  }
+  // ---- Toplantı ve dijital yoklama ----
+  if (path === '/zv/toplanti' && method === 'POST') {
+    const b = await body(); const baslik = clean(b.baslik, 160); const gruplar = (b.gruplar || []).filter(g => ZV_YOKLAMA_GRUPLARI.some(x => x.key === g));
+    if (!baslik || !gruplar.length) return json({ error: 'missing_fields' }, 400);
+    const t = { id: zvNext(d, 'o'), baslik, tarih: clean(b.tarih, 16), hedef: Math.max(0, Number(b.hedef) || 0), gruplar, notlar: clean(b.notlar, 600), k: bytesToHex(crypto.getRandomValues(new Uint8Array(8))), yoklama: [], at: zvTrNow() };
+    d.toplantilar.push(t); return done({ id: t.id });
+  }
+  if (path === '/zv/toplanti' && method === 'DELETE') { const id = Number(url.searchParams.get('id')); d.toplantilar = d.toplantilar.filter(x => x.id !== id); return done(); }
+  if (path === '/zv/toplanti/detay' && method === 'GET') {
+    const t = d.toplantilar.find(x => x.id === Number(url.searchParams.get('id'))); if (!t) return json({ error: 'not_found' }, 404);
+    return json({ ok: true, k: t.k, katilimcilar: zvParticipants(d, t.gruplar), ozet: zvToplantiOzet(d, t) });
+  }
+  if (path === '/zv/toplanti/yoklama' && method === 'POST') {
+    const b = await body(); const t = d.toplantilar.find(x => x.id === Number(b.id)); if (!t) return json({ error: 'not_found' }, 404);
+    const pk = zvPk(b.tel); const ad = clean(b.ad, 120);
+    if (b.sil) t.yoklama = t.yoklama.filter(y => (y.tel || y.ad) !== (pk || ad));
+    else if (!t.yoklama.some(y => (pk && y.tel === pk) || (!pk && y.ad === ad))) { const p = pk ? zvParticipants(d, t.gruplar).find(x => x.tel === pk) : null; t.yoklama.push({ ad: (p && p.ad) || ad, tel: pk, grup: (p && p.grupAd) || clean(b.grup, 60) || 'Elle eklendi', kaynak: (p && p.kaynak) || 'Elle', yontem: 'Elle', at: zvTrNow() }); }
+    return done();
+  }
+  // ---- Seçim sandıkları ----
+  if (path === '/zv/sandik' && method === 'PUT') {
+    const b = await body(); let x = b.id ? d.sandiklar.find(y => y.id === Number(b.id)) : null;
+    if (!x) { if (!clean(b.mahalle, 80) || !clean(b.no, 20)) return json({ error: 'missing_fields' }, 400); x = { id: zvNext(d, 's'), at: zvTrNow() }; d.sandiklar.push(x); }
+    for (const [f, m] of [['mahalle', 80], ['no', 20], ['gorevli', 120], ['gorevliTel', 30], ['musahit', 120], ['musahitTel', 30], ['notlar', 400]]) if (b[f] !== undefined) x[f] = clean(b[f], m);
+    x.durum = b.durum === 'Tamamlandı' ? 'Tamamlandı' : 'Eksik'; if (x.mahalle) zvEnsureMahalle(d, x.mahalle);
+    return done();
+  }
+  if (path === '/zv/sandik' && method === 'DELETE') { const id = Number(url.searchParams.get('id')); d.sandiklar = d.sandiklar.filter(x => x.id !== id); return done(); }
+  // ---- Hazır evraklar (dosya VISIT_IMAGES 'ev:<id>') ----
+  if (path === '/zv/evrak' && method === 'POST') {
+    if (!env.VISIT_IMAGES) return json({ error: 'storage_missing' }, 503);
+    const buf = await request.arrayBuffer(); if (!buf.byteLength) return json({ error: 'empty' }, 400); if (buf.byteLength > 20 * 1024 * 1024) return json({ error: 'too_large' }, 413);
+    const q = url.searchParams; const e = { id: zvNext(d, 'e'), baslik: clean(q.get('baslik'), 160) || clean(q.get('dosya'), 160), kategori: clean(q.get('kategori'), 60) || 'Genel', aciklama: clean(q.get('aciklama'), 400), dosya: clean(q.get('dosya'), 160) || 'evrak', type: clean(request.headers.get('Content-Type'), 120) || 'application/octet-stream', size: buf.byteLength, k: bytesToHex(crypto.getRandomValues(new Uint8Array(10))), at: zvTrNow() };
+    await env.VISIT_IMAGES.put('ev:' + e.id, buf); d.evraklar.push(e); return done({ id: e.id });
+  }
+  if (path === '/zv/evrak' && method === 'DELETE') { const id = Number(url.searchParams.get('id')); d.evraklar = d.evraklar.filter(x => x.id !== id); try { await env.VISIT_IMAGES.delete('ev:' + id); } catch (e) {} return done(); }
+  if (path === '/zv/evrak/link' && method === 'GET') { const e = d.evraklar.find(x => x.id === Number(url.searchParams.get('id'))); if (!e) return json({ error: 'not_found' }, 404); return json({ ok: true, link: `${url.origin}/zv/evrak/${e.id}?k=${e.k}` }); }
+  // ---- Toplu e-posta (davet / duyuru) ----
+  if (path === '/zv/mail' && method === 'POST') {
+    const b = await body(); const msg = clean(b.message, 5000); if (!msg) return json({ error: 'message_required' }, 400);
+    const subject = clean(b.subject, 160) || 'AK Parti Kepez İlçe Başkanlığı Bilgilendirme'; const title = clean(b.title, 160) || subject;
+    const seen = new Set(); const list = [];
+    for (const r of (b.recipients || []).slice(0, 300)) { const e = String(r.eposta || '').trim(); if (!zvMailOk(e) || seen.has(e.toLowerCase())) continue; seen.add(e.toLowerCase()); const ad = clean(r.ad, 120) || 'Kıymetli üyemiz'; list.push({ to: e, subject, title, html: `<div style="white-space:pre-line;font-size:15px;line-height:1.65">${zvEsc(msg.replace(/\[Ad Soyad\]|\{ad_soyad\}/g, ad))}</div>` }); }
+    if (!list.length) return json({ error: 'no_recipient' }, 400);
+    const res = await zvSendPersonal(env, list); return json({ ok: true, sent: res.filter(Boolean).length, total: list.length });
+  }
+  // ---- Doğum günü e-postası ----
+  if (path === '/zv/dogum/mail' && method === 'POST') {
+    const b = await body(); const yil = Number(trToday().y); const ids = (b.ids || []).map(Number);
+    const us = d.uyeler.filter(u => ids.includes(u.id) && zvMailOk(u.eposta));
+    const res = await zvSendPersonal(env, us.map(u => ({ to: u.eposta, subject: 'Doğum Gününüz Kutlu Olsun - AK Parti Kepez', title: 'Doğum Gününüz Kutlu Olsun', html: zvBirthdayHtml(u.ad) })));
+    us.forEach((u, i) => { if (res[i]) d.dogum[u.id] = yil; });
+    await zvSave(env, d); return json({ ok: true, sent: res.filter(Boolean).length, total: ids.length, noMail: ids.length - us.length, data: zvView(d, user) });
   }
   if (path === '/zv/access' && method === 'PUT') { if (!admin) return json({ error: 'forbidden' }, 403); const b = await body(); await putJson(env, ZV_ACCESS, (b.users || []).map(x => clean(x, 60)).filter(Boolean)); return json({ ok: true }); }
   return json({ error: 'not_found' }, 404);
