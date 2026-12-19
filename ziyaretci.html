@@ -47,7 +47,7 @@
   <script>
     const API='https://ak-parti-kepez-push.aytride.workers.dev';
     const f=document.getElementById('f'), err=document.getElementById('err'), sel=document.getElementById('kid');
-    fetch(API+'/zv/public/komisyonlar').then(r=>r.json()).then(d=>{sel.innerHTML='<option value="">Seçiniz</option>'+(d.komisyonlar||[]).map(k=>`<option value="${k.id}">${k.ad.replace(/[<>&]/g,'')}</option>`).join('');}).catch(()=>{sel.innerHTML='<option value="">Liste alınamadı, sayfayı yenileyin</option>';});
+    fetch(API+'/zv/public/komisyonlar').then(r=>r.json()).then(d=>{sel.innerHTML='<option value="">Seçiniz</option>'+(d.komisyonlar||[]).filter(k=>!/^girilecek/i.test(k.ad)).map(k=>`<option value="${k.id}">${k.ad.replace(/[<>&]/g,'')}</option>`).join('');}).catch(()=>{sel.innerHTML='<option value="">Liste alınamadı, sayfayı yenileyin</option>';});
     f.addEventListener('submit',async e=>{e.preventDefault(); err.textContent=''; const fd=new FormData(f); const b=Object.fromEntries(fd.entries()); b.uye=fd.get('uye')?'Evet':'Hayır'; b.engelli=!!fd.get('engelli'); b.kid=Number(b.kid);
       if(String(b.tel).replace(/\D/g,'').length<10){err.textContent='Lütfen geçerli bir telefon numarası yazın.'; return;}
       const btn=f.querySelector('.btn'); btn.disabled=true; btn.textContent='Gönderiliyor…';
