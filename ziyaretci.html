@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#123c7c">
+  <title>Talep Formu • AK Parti Kepez İlçe Başkanlığı</title>
+  <link rel="icon" href="assets/logo.png">
+  <style>
+    :root { --brand:#f28c00; --brand2:#123c7c; --brand3:#1d5fb8; --line:#e5eaf1; --muted:#64748b; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; background:linear-gradient(160deg,var(--brand2),var(--brand3) 55%,#f28c00 140%); color:#0f172a; display:flex; justify-content:center; padding:18px 14px calc(18px + env(safe-area-inset-bottom)); -webkit-font-smoothing:antialiased; }
+    .card { width:100%; max-width:520px; background:#fff; border-radius:22px; padding:22px 20px; box-shadow:0 20px 50px rgba(0,0,0,.25); align-self:flex-start; }
+    .head { display:flex; align-items:center; gap:12px; margin-bottom:6px; } .head img { width:54px; height:54px; object-fit:contain; }
+    h1 { margin:0; font-size:1.25rem; color:var(--brand2); } .sub { color:var(--muted); font-size:.9rem; margin:4px 0 16px; }
+    label { display:block; font-weight:700; font-size:.86rem; color:#334155; margin:12px 0 5px; }
+    input, select, textarea { width:100%; font:inherit; font-size:16px; padding:12px; border:1.5px solid var(--line); border-radius:12px; background:#f8fafc; }
+    input:focus, select:focus, textarea:focus { outline:none; border-color:var(--brand3); background:#fff; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; } @media (max-width:420px) { .row { grid-template-columns:1fr; } }
+    .chk { display:flex; gap:10px; align-items:center; font-weight:600; margin-top:12px; } .chk input { width:22px; height:22px; }
+    .kvkk { font-size:.78rem; color:var(--muted); margin-top:12px; line-height:1.45; }
+    .btn { margin-top:16px; width:100%; min-height:54px; border:0; border-radius:14px; background:var(--brand); color:#fff; font:inherit; font-weight:800; font-size:1.06rem; cursor:pointer; box-shadow:0 6px 16px rgba(242,140,0,.3); }
+    .btn:disabled { opacity:.6; } .err { color:#b91c1c; font-weight:700; margin-top:10px; min-height:1em; }
+    .ok { text-align:center; padding:26px 6px; } .ok .big { font-size:56px; } .ok h2 { color:var(--brand2); margin:8px 0; }
+    .hp { position:absolute; left:-9999px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="head"><img src="assets/logo.png" alt="AK Parti"><div><h1>AK Parti Kepez İlçe Başkanlığı</h1></div></div>
+    <p class="sub">Talep, öneri ve şikâyetlerinizi bu formla iletebilirsiniz. Talebiniz ilgili birim başkanımıza hemen ulaştırılır.</p>
+    <form id="f" autocomplete="on">
+      <label for="ad">Ad Soyad *</label><input id="ad" name="ad" required autocomplete="name">
+      <div class="row"><div><label for="tel">Telefon *</label><input id="tel" name="tel" required inputmode="tel" autocomplete="tel" placeholder="05xx xxx xx xx"></div>
+      <div><label for="eposta">E-posta</label><input id="eposta" name="eposta" type="email" autocomplete="email"></div></div>
+      <label for="adres">Adres / Mahalle</label><input id="adres" name="adres" autocomplete="street-address">
+      <label for="kid">Talebiniz hangi konuda? *</label><select id="kid" name="kid" required><option value="">Yükleniyor…</option></select>
+      <label for="detay">Talebiniz *</label><textarea id="detay" name="detay" rows="5" required></textarea>
+      <label class="chk"><input type="checkbox" name="uye" value="Evet"> AK Parti'ye üye olmak istiyorum</label>
+      <label class="chk"><input type="checkbox" name="engelli" value="1"> Engelli vatandaşım</label>
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <p class="kvkk">Paylaştığınız bilgiler yalnızca talebinizin değerlendirilmesi ve size dönüş yapılması amacıyla AK Parti Kepez İlçe Başkanlığı tarafından kullanılır.</p>
+      <button class="btn" type="submit">Talebimi Gönder</button><div class="err" id="err"></div>
+    </form>
+    <div class="ok" id="ok" hidden><div class="big">✅</div><h2>Talebiniz alındı</h2><p>Teşekkür ederiz. Talebiniz ilgili birim başkanımıza iletildi; en kısa sürede sizinle iletişime geçilecektir.</p></div>
+  </div>
+  <script>
+    const API='https://ak-parti-kepez-push.aytride.workers.dev';
+    const f=document.getElementById('f'), err=document.getElementById('err'), sel=document.getElementById('kid');
+    fetch(API+'/zv/public/komisyonlar').then(r=>r.json()).then(d=>{sel.innerHTML='<option value="">Seçiniz</option>'+(d.komisyonlar||[]).map(k=>`<option value="${k.id}">${k.ad.replace(/[<>&]/g,'')}</option>`).join('');}).catch(()=>{sel.innerHTML='<option value="">Liste alınamadı, sayfayı yenileyin</option>';});
+    f.addEventListener('submit',async e=>{e.preventDefault(); err.textContent=''; const fd=new FormData(f); const b=Object.fromEntries(fd.entries()); b.uye=fd.get('uye')?'Evet':'Hayır'; b.engelli=!!fd.get('engelli'); b.kid=Number(b.kid);
+      if(String(b.tel).replace(/\D/g,'').length<10){err.textContent='Lütfen geçerli bir telefon numarası yazın.'; return;}
+      const btn=f.querySelector('.btn'); btn.disabled=true; btn.textContent='Gönderiliyor…';
+      try{const r=await fetch(API+'/zv/public/talep',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}); if(r.status===429)throw new Error('Çok fazla deneme yapıldı, lütfen biraz sonra tekrar deneyin.'); if(!r.ok)throw new Error('Gönderilemedi, lütfen alanları kontrol edin.'); f.hidden=true; document.getElementById('ok').hidden=false; scrollTo(0,0);}
+      catch(x){err.textContent=x.message||'Gönderilemedi.'; btn.disabled=false; btn.textContent='Talebimi Gönder';}});
+  </script>
+</body>
+</html>
