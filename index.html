@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.19-2">
+  <meta name="app-version" content="2026.12.21-1">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -181,7 +181,8 @@
     .nb-scan{position:fixed;inset:0;z-index:6100;background:#000;display:flex;flex-direction:column;color:#fff}
     .nb-scan-top{display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;font-size:18px}
     .nb-scan-x{width:44px!important;height:44px!important;min-width:0!important;padding:0!important;border-radius:50%!important;background:rgba(255,255,255,.15)!important;color:#fff!important;border:0!important;font-size:28px!important;line-height:44px!important}
-    .nb-scan-view{position:relative;flex:1;overflow:hidden}.nb-scan-view video{width:100%;height:100%;object-fit:cover}
+    .nb-scan-view{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;background:#000}.nb-scan-view video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+    .nb-scan-photo{display:block;margin:0 auto calc(14px + env(safe-area-inset-bottom));min-height:48px;padding:0 22px;border-radius:24px;background:#fff;color:#0b2347;border:0;font-weight:800;font-size:16px}.nb-scan-photo input{display:none}.nb-scan-photo.hot{background:#f39200;color:#fff;animation:nbPulse 1.6s infinite}
     .nb-scan-frame{position:absolute;left:50%;top:50%;width:min(70vw,320px);aspect-ratio:1;transform:translate(-50%,-50%);border:4px solid #f39200;border-radius:22px;box-shadow:0 0 0 2000px rgba(0,0,0,.45)}
     .nb-scan-msg{text-align:center;padding:16px 20px calc(18px + env(safe-area-inset-bottom));margin:0;font-size:16px}
     .nb-pending{background:#fff7ed;border:1px solid #fed7aa;border-radius:14px;padding:12px 14px;margin:0 0 12px}.nb-pending h4{margin:0 0 8px;color:#9a3412}
@@ -1636,12 +1637,20 @@
       ov.querySelector('button')&&(ov.querySelector('button').onclick=close);}
     // Uygulama içinden QR okutma (kamera): BarcodeDetector varsa onu, yoksa jsQR kullanır
     let jsqrP=null; const loadJsQR=()=>jsqrP||(jsqrP=new Promise((ok,no)=>{if(window.jsQR)return ok(); const sc=document.createElement('script'); sc.src='vendor/jsQR.js'; sc.onload=()=>ok(); sc.onerror=no; document.head.appendChild(sc);}));
-    async function nbScan(){if(document.querySelector('.nb-scan'))return; const ov=document.createElement('div'); ov.className='nb-scan'; ov.innerHTML='<div class="nb-scan-top"><b>Nöbet imzası</b><button type="button" class="nb-scan-x" aria-label="Kapat">×</button></div><div class="nb-scan-view"><video playsinline muted autoplay></video><div class="nb-scan-frame"></div></div><p class="nb-scan-msg">Masadaki QR kodunu çerçevenin içine getirin.</p>'; document.body.appendChild(ov);
+    async function nbScan(){if(document.querySelector('.nb-scan'))return; const ov=document.createElement('div'); ov.className='nb-scan'; ov.innerHTML='<div class="nb-scan-top"><b>Nöbet imzası</b><button type="button" class="nb-scan-x" aria-label="Kapat">×</button></div><div class="nb-scan-view"><video playsinline muted autoplay></video><div class="nb-scan-frame"></div></div><p class="nb-scan-msg">Masadaki QR kodunu çerçevenin içine getirin.</p><label class="nb-scan-photo">📸 Fotoğraf çekerek okut<input type="file" accept="image/*" capture="environment"></label>'; document.body.appendChild(ov);
       const v=ov.querySelector('video'), msg=ov.querySelector('.nb-scan-msg'); let stream=null, stop=false; const end=()=>{stop=true; if(stream)stream.getTracks().forEach(t=>t.stop()); ov.remove();};
       ov.querySelector('.nb-scan-x').onclick=end;
-      try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false}); v.srcObject=stream; await v.play().catch(()=>{});}catch(e){msg.innerHTML='Kamera açılamadı. Telefon ayarlarından bu uygulamaya kamera izni verin ya da telefonunuzun kamerasıyla QR kodunu okutun.'; return;}
-      const bd=('BarcodeDetector' in window)?new BarcodeDetector({formats:['qr_code']}):null; if(!bd)await loadJsQR().catch(()=>{});
+      v.muted=true; v.playsInline=true; v.setAttribute('playsinline',''); v.setAttribute('webkit-playsinline',''); v.setAttribute('muted','');
       const cv=document.createElement('canvas'), cx=cv.getContext('2d',{willReadFrequently:true});
+      // Kamera görüntüsü gelmezse (özellikle iPhone ana ekran uygulamasında) fotoğraf çekip QR'ı fotoğraftan oku
+      ov.querySelector('.nb-scan-photo input').onchange=async ev=>{const f=ev.target.files&&ev.target.files[0]; if(!f)return; msg.textContent='Fotoğraf okunuyor…'; try{await loadJsQR(); const img=await new Promise((ok,no)=>{const i=new Image(); i.onload=()=>ok(i); i.onerror=no; i.src=URL.createObjectURL(f);}); let txt='';
+        for(const W of [1400,1000,700]){const w=Math.min(W,img.naturalWidth), h=Math.round(w*img.naturalHeight/img.naturalWidth); cv.width=w; cv.height=h; cx.drawImage(img,0,0,w,h); const r=jsQR(cx.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'attemptBoth'}); if(r&&r.data){txt=r.data; break;}}
+        URL.revokeObjectURL(img.src); if(!txt){msg.textContent='Fotoğrafta QR kodu bulunamadı. QR kodu ekranı dolduracak şekilde, net ve yakından tekrar çekin.'; return;} found(txt);}catch(e){msg.textContent='Fotoğraf okunamadı, tekrar deneyin.';} ev.target.value='';};
+      const openCam=async c=>{if(stream)stream.getTracks().forEach(t=>t.stop()); stream=await navigator.mediaDevices.getUserMedia({video:c,audio:false}); if(stop){stream.getTracks().forEach(t=>t.stop()); return;} v.srcObject=stream; await new Promise(ok=>{if(v.readyState>=1)return ok(); v.onloadedmetadata=()=>ok(); setTimeout(ok,1500);}); await v.play().catch(()=>{});};
+      try{await openCam({facingMode:{ideal:'environment'},width:{ideal:1280}});}catch(e){try{await openCam({facingMode:'environment'});}catch(e2){try{await openCam(true);}catch(e3){msg.innerHTML='Kamera açılamadı. Aşağıdaki düğmeyle QR kodunun fotoğrafını çekebilir ya da telefon ayarlarından bu uygulamaya kamera izni verebilirsiniz.'; return;}}}
+      // 2,5 sn içinde görüntü gelmezse daha basit ayarla bir kez daha dene; yine gelmezse fotoğraf düğmesini öne çıkar
+      setTimeout(async()=>{if(stop||v.videoWidth)return; try{await openCam({facingMode:'environment'});}catch(e){} setTimeout(()=>{if(!stop&&!v.videoWidth){msg.innerHTML='Kamera görüntüsü gelmedi. Aşağıdaki <b>📸 fotoğraf</b> düğmesiyle QR kodunun fotoğrafını çekin.'; ov.querySelector('.nb-scan-photo').classList.add('hot');}},2000);},2500);
+      const bd=('BarcodeDetector' in window)?new BarcodeDetector({formats:['qr_code']}):null; if(!bd)await loadJsQR().catch(()=>{});
       const found=txt=>{let code=''; try{code=new URL(txt).searchParams.get('imza')||'';}catch(e){if(/^[0-9a-f]{18}$/.test(txt))code=txt;} if(!code){msg.textContent='Bu QR kodu nöbet imza kodu değil.'; return false;} end(); sessionStorage.setItem('nobetImza',code); nbProcessImza(); return true;};
       const tick=async()=>{if(stop)return; if(v.readyState>=2&&v.videoWidth){try{if(bd){const r=await bd.detect(v); if(r[0]&&found(r[0].rawValue))return;} else if(window.jsQR){const w=Math.min(720,v.videoWidth), h=Math.round(w*v.videoHeight/v.videoWidth); cv.width=w; cv.height=h; cx.drawImage(v,0,0,w,h); const r=jsQR(cx.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'dontInvert'}); if(r&&r.data&&found(r.data))return;}}catch(e){}} setTimeout(tick,bd?150:250);}; tick();}
     let qrLibP=null; const loadQrLib=()=>qrLibP||(qrLibP=new Promise((ok,no)=>{if(window.qrcode)return ok(); const sc=document.createElement('script'); sc.src='vendor/qrcode.js'; sc.onload=()=>ok(); sc.onerror=no; document.head.appendChild(sc);}));
