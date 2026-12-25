@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.25-2">
+  <meta name="app-version" content="2026.12.25-3">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -1657,8 +1657,8 @@
       const months=Array.from({length:12},(_,i)=>{const [y,m]=now.split('-').map(Number); const d=new Date(Date.UTC(y,m-1-i,1)); return d.toISOString().slice(0,7);});
       const me=state.user&&state.user.username; const live=ay===now;
       $('detail').innerHTML=`<div class="admin-shell ayin-page"><div class="admin-section-head"><h2>🏆 Ayın Mahalle Başkanı</h2><div class="zv-head-tools"><select id="ayinAy">${months.map(m=>`<option value="${m}" ${m===ay?'selected':''}>${AY_ADI(m)}${m===now?' (bu ay)':''}</option>`).join('')}</select>${isAdmin()?'<button type="button" class="secondary" data-ayin-yenile>Yeniden hesapla</button>':''}</div></div>
-        <div class="ayin-rules"><div><b>📞 Arama</b><span>1 puan</span><small>Aynı üyeye aynı gün yapılan tekrar aramalar bir kez sayılır.</small></div><div><b>🏠 Ev ziyareti</b><span>2 puan</span><small>Uygulamaya girilen her mahalle ziyareti raporu.</small></div><div><b>👤 Yeni üye</b><span>10 puan</span><small>AKBİS listesinde referansı siz olan ve o ay üye olanlar.</small></div></div>
-        <p class="small">${live?'Canlı sıralama: puanlar kendiliğinden hesaplanır, yaklaşık 15 dakikada bir güncellenir. Ay bitince ilk 3 kişi ana sayfada “Ayın Mahalle Başkanları” olarak bir ay boyunca gösterilir.':S.final?'Bu ayın sonucu kesinleşti.':'Bu ay bitti; geç yüklenen AKBİS listesindeki yeni üyeler için sonuç bir sonraki ayın 10\'una kadar güncellenebilir.'} ${S.uyeHazir===false?'<b>Yeni üye puanları için yöneticinin güncel AKBİS listesini bir kez yeniden yüklemesi gerekiyor.</b>':`Yeni üye sayıları son yüklenen AKBİS listesine göredir${S.uyeKaynak?` (yükleme: ${esc(fmtDate(S.uyeKaynak))})`:''}.`}</p>
+        <div class="ayin-rules"><div><b>📞 Arama</b><span>1 puan</span><small>Aynı üyeye aynı gün yapılan tekrar aramalar bir kez sayılır.</small></div><div><b>🏠 Ev ziyareti</b><span>2 puan</span><small>Uygulamaya girilen her mahalle ziyareti raporu.</small></div><div><b>👤 Yeni üye</b><span>10 puan</span><small>Her hafta (çarşamba) yüklenen AKBİS listesinde ilk kez görünen ve referansı siz olan üyeler; yükleme hangi aydaysa o aya yazılır.</small></div></div>
+        <p class="small">${live?'Canlı sıralama: puanlar kendiliğinden hesaplanır, yaklaşık 15 dakikada bir güncellenir. Ay bitince ilk 3 kişi ana sayfada “Ayın Mahalle Başkanları” olarak bir ay boyunca gösterilir.':S.final?'Bu ayın sonucu kesinleşti.':'Bu ay bitti; geç yüklenen AKBİS listesindeki yeni üyeler için sonuç bir sonraki ayın 10\'una kadar güncellenebilir.'} ${S.uyeHazir===false?'<b>Yeni üye puanları için yöneticinin güncel AKBİS listesini bir kez yeniden yüklemesi gerekiyor.</b>':(S.uyeYontem==='haftalik'?`Yeni üyeler bu ay yapılan ${S.uyeYukleme.length} AKBİS yüklemesinde listeye ilk kez girenlerdir (${S.uyeYukleme.map(x=>esc(new Date(x).toLocaleDateString('tr-TR'))).join(', ')}).`:`Bu ay için henüz haftalık AKBİS yüklemesi yok; yeni üyeler üyelik tarihine göre sayılıyor${S.uyeKaynak?` (son liste: ${esc(fmtDate(S.uyeKaynak))})`:''}.`)}</p>
         ${S.list.some(x=>x.puan>0)?`<div class="ay2-card ay2-in"><div class="ay2-h"><span class="ay2-ic">🏆</span><div class="ay2-t"><b>${esc(AY_ADI(ay))} — ilk 3</b><small>${live?'canlı sıralama':S.final?'kesin sonuç':'ara sonuç'}</small></div></div>${ayinPodium(S.list)}</div>`:''}
         <div class="zv-tbl-wrap"><table class="nb-table ayin-tbl"><thead><tr><th>Sıra</th><th>Mahalle başkanı</th><th>Mahalle</th><th>📞 Arama</th><th>🏠 Ziyaret</th><th>👤 Yeni üye</th><th>Puan</th></tr></thead><tbody>${S.list.map(x=>`<tr class="${x.username===me?'ayin-me':''}"><td>${x.sira?`<b>${x.sira}</b>`:'—'}</td><td><b>${esc(x.name)}</b></td><td>${esc(hoodKisa(x.hood))}</td><td>${x.arama}</td><td>${x.ziyaret}</td><td>${x.uye}</td><td><b>${x.puan}</b></td></tr>`).join('')||'<tr><td colspan="7" class="small">Mahalle başkanı bulunamadı.</td></tr>'}</tbody></table></div>
         <div class="actions"><button type="button" class="secondary" data-ayin-xlsx>📥 Excel'e aktar</button></div></div>`;}
@@ -2875,15 +2875,17 @@
           prog.textContent=`Hazırlanıyor… ${Math.min(i+500,rows.length).toLocaleString('tr-TR')} / ${rows.length.toLocaleString('tr-TR')}`;
         }
         const oldIds=new Set(state.members.map(m=>m.id)); const added=[...ids].filter(id=>!oldIds.has(id)).length; const removed=[...oldIds].filter(id=>!ids.has(id)).length;
+        // Haftalık (çarşamba) yüklemede listeye ilk kez giren üyeler, referanslarına göre (ayın mahalle başkanı yeni üye puanı)
+        let yeniRefs=null; if(state.members.length>1000&&state.memberIndex&&state.memberIndex.version&&added<5000){yeniRefs={}; Object.values(byHood).forEach(rows=>rows.forEach(r=>{if(oldIds.has(r[0]))return; new Set((r[5]||[]).map(refKey).filter(Boolean)).forEach(k=>{yeniRefs[k]=(yeniRefs[k]||0)+1;});}));}
         const sh={}; Object.entries(byHood).forEach(([h,rows])=>rows.forEach(r=>{if(!r[7]||!isKepezNeighborhood(h))return; const c=(sh[r[7]]=sh[r[7]]||{}); c[h]=(c[h]||0)+1;})); const sandikHoods=Object.fromEntries(Object.entries(sh).map(([no,c])=>{const [h,n]=Object.entries(c).sort((a,b)=>b[1]-a[1])[0]; return [no,[h,Object.values(c).reduce((a,b)=>a+b,0)]];}));
-        pendingImport={sandikHoods:withSandik?sandikHoods:null,byHood,shards,bdShards:withBd?bdShards:null,nameShards:nameShardsFrom(byHood),ids,total:ids.size,kol:(withGender||withYear)?kol:null,refMonths};
+        pendingImport={yeniRefs,yeniToplam:added,sandikHoods:withSandik?sandikHoods:null,byHood,shards,bdShards:withBd?bdShards:null,nameShards:nameShardsFrom(byHood),ids,total:ids.size,kol:(withGender||withYear)?kol:null,refMonths};
         prog.textContent='';
         out.innerHTML=`<div class="admin-grid four"><div class="admin-card"><strong>Dosyadaki üye</strong><h2>${ids.size.toLocaleString('tr-TR')}</h2><span class="small">${withPhone.toLocaleString('tr-TR')} telefonlu${withBd?` • ${withBd.toLocaleString('tr-TR')} doğum günü`:''}${withSandik?` • ${withSandik.toLocaleString('tr-TR')} sandık no`:''}</span></div><div class="admin-card"><strong>Yeni eklenecek</strong><h2>${added.toLocaleString('tr-TR')}</h2></div><div class="admin-card"><strong>Kaldırılacak</strong><h2>${removed.toLocaleString('tr-TR')}</h2><span class="small">listede olmayanlar</span></div><div class="admin-card"><strong>Mahalle</strong><h2>${Object.keys(byHood).length}</h2>${skipped?`<span class="small">${skipped} satır TC hatalı, atlandı</span>`:''}</div></div><button type="button" id="importConfirm">Listeyi Yükle ve Güncelle</button>`;
         $('importConfirm').onclick=runImport;
       }catch(e){prog.textContent=''; out.innerHTML=`<div class="login-error">Dosya okunamadı: ${esc(e.message||e)}</div>`;}
     }
     async function runImport(){
-      if(!pendingImport)return; const {byHood,shards,bdShards,nameShards,ids,total,sandikHoods,kol,refMonths}=pendingImport; const btn=$('importConfirm'); btn.disabled=true; const prog=$('importProgress');
+      if(!pendingImport)return; const {byHood,shards,bdShards,nameShards,ids,total,sandikHoods,kol,refMonths,yeniRefs,yeniToplam}=pendingImport; const btn=$('importConfirm'); btn.disabled=true; const prog=$('importProgress');
       try{
         const {version}=await api('/admin/import/start',{method:'POST',json:{}});
         const hoodNames=Object.keys(byHood).sort((a,b)=>a.localeCompare(b,'tr')); const kolParts=kol?['genc','kadin'].flatMap(t=>Object.keys(kol[t]).map(hd=>[t,hd])):[]; const steps=hoodNames.length+REF_SHARDS*2+(bdShards?53:0)+kolParts.length+1; let done=0;
@@ -2894,7 +2896,7 @@
         if(bdShards)for(let i=0;i<53;i++)await send('bd',String(i),JSON.stringify(bdShards[i]));
         for(const [t,hd] of kolParts)await send(t,hd,JSON.stringify(kol[t][hd]));
         await send('refmonths','1',JSON.stringify(refMonths||{}));
-        await api('/admin/import/finish',{method:'POST',json:{version,nameIndex:true,bdIndex:!!bdShards,sandikHoods,total,refMonths:true,kol:kol?{genc:Object.fromEntries(Object.entries(kol.genc).map(([k,v])=>[k,v.length])),kadin:Object.fromEntries(Object.entries(kol.kadin).map(([k,v])=>[k,v.length]))}:null,hoods:hoodNames.map(h=>({name:h,count:byHood[h].length})),ids:Object.keys(state.memberEdits).filter(id=>ids.has(id))}});
+        await api('/admin/import/finish',{method:'POST',json:{version,nameIndex:true,bdIndex:!!bdShards,sandikHoods,total,refMonths:true,yeniRefs,yeniToplam,kol:kol?{genc:Object.fromEntries(Object.entries(kol.genc).map(([k,v])=>[k,v.length])),kadin:Object.fromEntries(Object.entries(kol.kadin).map(([k,v])=>[k,v.length]))}:null,hoods:hoodNames.map(h=>({name:h,count:byHood[h].length})),ids:Object.keys(state.memberEdits).filter(id=>ids.has(id))}});
         prog.textContent='Liste güncellendi, yeniden yükleniyor…'; pendingImport=null;
         await loadMembers(); state.mineLoaded=false; fillNeighborhoods(); renderAdmin(); toast(`Üye listesi güncellendi: ${total.toLocaleString('tr-TR')} üye.`);
       }catch(e){btn.disabled=false; prog.textContent='Yükleme tamamlanamadı: '+(e.message||e)+'. Mevcut liste değişmedi; tekrar deneyebilirsiniz.';}
