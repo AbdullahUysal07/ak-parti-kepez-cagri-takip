@@ -325,6 +325,7 @@ function publicUser(u) {
     isAdmin: ADMIN_USERNAMES.includes(u.username),
     title: USER_TITLES[u.username] || '',
     zv: ADMIN_USERNAMES.includes(u.username) || ['AYSE OZYURT'].includes(nobetNorm(u.name)),
+    kol: kolAccess(u),
     canAnalysis: true,
     mustChangePassword: u.password === DEFAULT_PASSWORD
   };
@@ -1218,7 +1219,7 @@ async function usageReport(env) {
 // --------------------------- İstek yönlendirme ----------------------------
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === '0 7 * * *') { ctx.waitUntil(birthdayPush(env).catch(() => {})); ctx.waitUntil(nobetMorning(env).catch(() => {})); }
+    if (event.cron === '0 7 * * *') { ctx.waitUntil(birthdayPush(env).catch(() => {})); ctx.waitUntil(nobetMorning(env).catch(() => {})); ctx.waitUntil(ayinCron(env).catch(() => {})); }
     else if (event.cron === '0 17 * * *') { ctx.waitUntil(nobetReminder(env).catch(() => {})); ctx.waitUntil(zvAutoMail(env).catch(() => {})); }
     else if (event.cron === '45 23 * * *') ctx.waitUntil(makeBackup(env, 'otomatik', 'Gece yedeği').catch(() => {}));
     else ctx.waitUntil(vefaScheduled(env).catch(() => {}));
@@ -1783,6 +1784,8 @@ async function handle(request, env, ctx) {
     else if (kind === 'ref') await env.SUBSCRIPTIONS.put(memberRefKey(version, Number(key) % REF_SHARDS), text);
     else if (kind === 'name') await env.SUBSCRIPTIONS.put(memberNameKey(version, Number(key) % REF_SHARDS), text);
     else if (kind === 'bd') await env.SUBSCRIPTIONS.put(memberBdKey(version, Math.min(52, Math.max(0, Number(key) || 0))), text);
+    else if (kind === 'genc' || kind === 'kadin') await env.SUBSCRIPTIONS.put(`__kol__:${version}:${kind}:${clean(key, 80)}`, text);
+    else if (kind === 'refmonths') await env.SUBSCRIPTIONS.put(`__members_refmonths__:${version}`, text);
     else return json({ error: 'bad_kind' }, 400);
     return json({ ok: true });
   }
@@ -1792,6 +1795,10 @@ async function handle(request, env, ctx) {
     if (!/^v[a-z0-9]+$/.test(b.version || '') || !Array.isArray(b.hoods)) return json({ error: 'bad_request' }, 400);
     const previous = await getJson(env, K.memberIndex, null);
     const index = { version: b.version, nameIndex: !!b.nameIndex, bdIndex: !!b.bdIndex, updatedAt: new Date().toISOString(), updatedBy: user.name, total: Number(b.total) || 0, hoods: b.hoods.map(h => ({ name: clean(h.name, 80), count: Number(h.count) || 0 })) };
+    if (b.kol && typeof b.kol === 'object') { index.kol = {}; for (const t of ['genc', 'kadin']) if (b.kol[t] && typeof b.kol[t] === 'object') index.kol[t] = Object.fromEntries(Object.entries(b.kol[t]).map(([h, n]) => [clean(h, 80), Number(n) || 0])); }
+    if (b.refMonths) index.refMonths = true;
+    // Yeni üye sayıları değişti: ayın mahalle başkanı ara sonuçlarını yeniden hesaplat
+    { const ym = trToday().date.slice(0, 7); await env.SUBSCRIPTIONS.delete(ayinKey(ym)); const pv = await getJson(env, ayinKey(ymShift(ym, -1)), null); if (pv && !pv.final) await env.SUBSCRIPTIONS.delete(ayinKey(ymShift(ym, -1))); }
     await putJson(env, K.memberIndex, index);
     // Sandık → mahalle eşleşmesi (tüm liste üzerinden, yükleyen yöneticinin tarayıcısında hesaplanır)
     if (b.sandikHoods && typeof b.sandikHoods === 'object') {
@@ -1806,6 +1813,8 @@ async function handle(request, env, ctx) {
       removed += await deleteByPrefix(env, `__members_name__:${previous.version}:`);
       await env.SUBSCRIPTIONS.delete(`__members_surnames__:${previous.version}`);
       if (previous.bdIndex) removed += await deleteByPrefix(env, `__members_bd__:${previous.version}:`);
+      if (previous.kol) removed += await deleteByPrefix(env, `__kol__:${previous.version}:`);
+      if (previous.refMonths) await env.SUBSCRIPTIONS.delete(`__members_refmonths__:${previous.version}`);
     }
     // Listeden çıkarılan üyelerin düzenleme kayıtlarını temizle
     if (Array.isArray(b.ids)) {
@@ -1929,6 +1938,21 @@ async function handle(request, env, ctx) {
 
   // ---- Başkanlar / Yönetim ----
   if (path === '/leaders' && method === 'GET') { await teskilatMigrate(env); return json({ ok: true, leaders: await getJson(env, K.leaders, []) }); }
+  if (path === '/leaders/eslestir' && method === 'POST') {
+    const denied = requireAdmin(); if (denied) return denied;
+    const b = await body(); const leaders = await getJson(env, K.leaders, []);
+    const r = await leaderMatch(env, leaders, Array.isArray(b.ids) && b.ids.length ? b.ids : null, 6); // işlemci süresini düşük tutmak için çağrı başına en fazla 6 parça
+    await putJson(env, K.leaders, leaders); return json({ ok: true, ...r, leaders });
+  }
+  // Ayın mahalle başkanı (herkes görebilir)
+  if (path === '/ayin' && method === 'GET') {
+    const now = trToday().date.slice(0, 7); const ay = url.searchParams.get('ay');
+    if (ay && /^\d{4}-\d{2}$/.test(ay)) { if (ay > now) return json({ error: 'bad_month' }, 400); return json({ ok: true, snap: await ayinGet(env, ay) }); }
+    const [bu, once] = await Promise.all([ayinGet(env, now), ayinGet(env, ymShift(now, -1))]);
+    return json({ ok: true, bu, once, puan: AYIN_PUAN });
+  }
+  if (path === '/ayin/yenile' && method === 'POST') { const denied = requireAdmin(); if (denied) return denied; const ay = clean((await body()).ay, 7) || trToday().date.slice(0, 7); return json({ ok: true, snap: await ayinHesapla(env, ay) }); }
+  if (path === '/kollar' && method === 'GET') return kolRoute(env, user, url);
   if (path === '/leaders' && method === 'POST') {
     const denied = requireAdmin(); if (denied) return denied;
     const b = await body();
@@ -1936,6 +1960,7 @@ async function handle(request, env, ctx) {
     const item = { id: 'l-' + crypto.randomUUID().slice(0, 8), name: clean(b.name, 120).toLocaleUpperCase('tr-TR'), role: clean(b.role, 120), branch: clean(b.branch, 60) || 'Ana Kademe', phone: cleanPhone(b.phone), address: clean(b.address, 300), neighborhood: clean(b.neighborhood, 80) };
     if (!item.name) return json({ error: 'name_required' }, 400);
     leaders.push(item);
+    try { await leaderMatch(env, leaders, [item.id]); } catch (e) {}
     await putJson(env, K.leaders, leaders);
     const account = b.createAccount && item.neighborhood ? await leaderAccount(env, item, user) : null;
     return json({ ok: true, leader: item, leaders, account, users: account ? await loadUsers(env) : undefined });
@@ -1949,6 +1974,7 @@ async function handle(request, env, ctx) {
     const item = { id: 'l-' + crypto.randomUUID().slice(0, 8), name: clean(b.name, 120).toLocaleUpperCase('tr-TR'), role: old.role, branch: old.branch, phone: cleanPhone(b.phone), address: clean(b.address, 300), neighborhood: old.neighborhood };
     if (!item.name) return json({ error: 'name_required' }, 400);
     leaders.splice(i, 1, item);
+    try { await leaderMatch(env, leaders, [item.id]); } catch (e) {}
     await putJson(env, K.leaders, leaders);
     const released = b.disableOld ? await leaderAccountRelease(env, old) : null;
     const account = b.createAccount && item.neighborhood ? await leaderAccount(env, item, user) : null;
@@ -1970,6 +1996,7 @@ async function handle(request, env, ctx) {
       if ('phone' in b) l.phone = cleanPhone(b.phone);
       if ('address' in b) l.address = clean(b.address, 300);
       if ('neighborhood' in b) l.neighborhood = clean(b.neighborhood, 80);
+      if ('name' in b || 'phone' in b) { try { await leaderMatch(env, leaders, [l.id]); } catch (e) {} }
     }
     await putJson(env, K.leaders, leaders);
     return json({ ok: true, leaders });
@@ -2713,11 +2740,12 @@ ${p.not ? `<p><b>Plan notu:</b> ${zvEsc(p.not)}</p>` : ''}
   lines.push('', `Toplu rota: ${p.maps}`, `Yazdırılabilir plan: ${link}`);
   let list = anns;
   if (p.duyuruId) list = list.filter(a => a.id !== p.duyuruId);
-  const ann = { id: crypto.randomUUID(), body: lines.join('\n'), target: 'management', authorName: 'Hasan Demir', createdAt: new Date().toISOString(), reads: [], likes: [], popup: false, action: '' };
+  const ann = { id: crypto.randomUUID(), body: lines.join('\n'), target: 'all', authorName: 'Hasan Demir', createdAt: new Date().toISOString(), reads: [], likes: [], popup: false, action: '' };
   list.unshift(ann); await putJson(env, K.announcements, list.slice(0, 100));
   p.duyuruId = ann.id;
   const users = (await loadUsers(env)).filter(u => !u.disabled);
-  const targets = [...new Set(p.gorevliler.map(g => nobetMatch(users, g.ad)).filter(Boolean))];
+  // Ziyaret planı bildirimi artık tüm kullanıcılara gider (yalnızca yönetime değil)
+  const targets = users.map(u => u.username);
   let push = 0;
   if (targets.length) { try { push = (await pushToUsers(env, targets, { title: '🗓️ Saha ziyaret planı', body: `${zvDateTr(p.tarih)} • ${p.items.length} ziyaret. Ayrıntılar duyurularda.`, url: './' })).sent; } catch (e) {} }
   return { mail, push, link };
@@ -3014,4 +3042,110 @@ async function zvRoute(request, env, user, path, method, url, body) {
   }
   if (path === '/zv/access' && method === 'PUT') { if (!admin) return json({ error: 'forbidden' }, 403); const b = await body(); await putJson(env, ZV_ACCESS, (b.users || []).map(x => clean(x, 60)).filter(Boolean)); return json({ ok: true }); }
   return json({ error: 'not_found' }, 404);
+}
+
+// =====================================================================================
+// Ayın Mahalle Başkanı: arama 1 puan, ev ziyareti 2 puan, yeni üye 10 puan (aylık, otomatik)
+// =====================================================================================
+const AYIN_PUAN = { arama: 1, ziyaret: 2, uye: 10 };
+const ayinKey = ym => `__ayin__:${ym}`;
+const trIsoDay = iso => { const t = Date.parse(iso); return isNaN(t) ? '' : new Date(t + 3 * 3600e3).toISOString().slice(0, 10); };
+function ymShift(ym, n) { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); }
+async function ayinHesapla(env, ym) {
+  const users = (await loadUsers(env)).filter(u => !u.disabled && u.group === 'mahalle');
+  const [logs, reqs, index, prev] = await Promise.all([getJson(env, K.logs, []), getJson(env, K.requests, []), getJson(env, K.memberIndex, null), getJson(env, ayinKey(ym), null)]);
+  // Aramalar: aynı üyeye aynı gün yapılan tekrar aramalar tek sayılır
+  const calls = new Map();
+  for (const l of logs) { const d = trIsoDay(l.time); if (!d.startsWith(ym) || !l.username) continue; let s = calls.get(l.username); if (!s) calls.set(l.username, s = new Set()); s.add(`${l.memberId || l.memberName}|${d}`); }
+  const visits = new Map();
+  for (const r of reqs) { if (r.category !== 'Mahalle Ziyareti' || !r.username || r.deleted) continue; const d = (r.visit && r.visit.date) || trIsoDay(r.time); if (d.startsWith(ym)) visits.set(r.username, (visits.get(r.username) || 0) + 1); }
+  // Yeni üyeler: AKBİS listesindeki "Referanslar" alanında adı geçen ve üyelik tarihi bu ayda olanlar
+  const uyeSay = new Map();
+  if (index) {
+    const months = index.refMonths ? await getJson(env, `__members_refmonths__:${index.version}`, null) : null;
+    const keysOf = u => [...new Set([u.name, u.refName].map(refKey).filter(Boolean))];
+    if (months) { for (const u of users) uyeSay.set(u.username, keysOf(u).reduce((a, k) => a + ((months[k] || {})[ym] || 0), 0)); }
+  }
+  const uyeHazir = !!(index && index.refMonths);
+  // Arama kayıtları 10.000 ile sınırlı: o ayın başından eski kayıt silinmişse önceki hesaptan düşük sayma
+  const oldest = logs.length ? logs[logs.length - 1].time : '';
+  const truncated = logs.length >= 9990 && trIsoDay(oldest) > ym + '-01';
+  const pv = new Map(((prev && prev.list) || []).map(x => [x.username, x]));
+  const list = users.map(u => {
+    let arama = (calls.get(u.username) || new Set()).size; if (truncated && pv.has(u.username)) arama = Math.max(arama, pv.get(u.username).arama || 0);
+    const ziyaret = visits.get(u.username) || 0, uye = uyeSay.get(u.username) || 0;
+    return { username: u.username, name: u.name, hood: (u.neighborhoods || [])[0] || '', arama, ziyaret, uye, puan: arama * AYIN_PUAN.arama + ziyaret * AYIN_PUAN.ziyaret + uye * AYIN_PUAN.uye };
+  }).sort((a, b) => b.puan - a.puan || b.uye - a.uye || b.ziyaret - a.ziyaret || b.arama - a.arama || a.name.localeCompare(b.name, 'tr'));
+  let rank = 0, last = null; list.forEach((x, i) => { if (x.puan !== last) { rank = i + 1; last = x.puan; } x.sira = x.puan ? rank : null; });
+  const today = trToday().date; const final = ymShift(ym, 1) + '-10' < today; // bir sonraki ayın 10'undan sonra kesinleşir (geç yüklenen AKBİS listesi için süre)
+  const snap = { ay: ym, list, final: final && uyeHazir, computedAt: new Date().toISOString(), uyeKaynak: index ? (index.updatedAt || '') : '', uyeHazir };
+  await putJson(env, ayinKey(ym), snap);
+  return snap;
+}
+async function ayinGet(env, ym, force) {
+  const snap = await getJson(env, ayinKey(ym), null);
+  if (snap && !force && (snap.final || Date.now() - Date.parse(snap.computedAt) < 15 * 60e3)) return snap;
+  if (snap && snap.final && !force) return snap;
+  return ayinHesapla(env, ym);
+}
+async function ayinCron(env) { const ym = trToday().date.slice(0, 7); await ayinHesapla(env, ym); if (Number(trToday().date.slice(8)) <= 11) await ayinHesapla(env, ymShift(ym, -1)); }
+
+// =====================================================================================
+// Kollar: Gençlik Kolları (30 yaş altı) ve Kadın Kolları (kadın üyeler) mahalle mahalle
+// Listeler üye listesi yüklenirken yöneticinin tarayıcısında hazırlanır: __kol__:<sürüm>:<genc|kadin>:<mahalle>
+// =====================================================================================
+const KOL_EXTRA_NAMES = ['HASAN DEMIR', 'AYSE OZYURT', 'HUSEYIN ILKAY GUNES'];
+function kolAccess(u) {
+  if (!u) return [];
+  if (KOL_EXTRA_NAMES.includes(nobetNorm(u.name)) || u.integration) return ['genc', 'kadin'];
+  if (u.group === 'genclik_kollari') return ['genc'];
+  if (u.group === 'kadin_kollari') return ['kadin'];
+  return [];
+}
+const kolAllHoods = u => KOL_EXTRA_NAMES.includes(nobetNorm(u.name)) || u.allHoods || !!u.integration;
+async function kolRoute(env, user, url) {
+  const tip = url.searchParams.get('tip');
+  if (!['genc', 'kadin'].includes(tip) || !kolAccess(user).includes(tip)) return json({ error: 'forbidden' }, 403);
+  const index = await getJson(env, K.memberIndex, null);
+  if (!index || !index.kol || !index.kol[tip]) return json({ ok: true, ready: false, hoods: [] });
+  const can = h => kolAllHoods(user) || userCanSeeHood(user, h);
+  const hood = url.searchParams.get('hood');
+  if (!hood) return json({ ok: true, ready: true, updatedAt: index.updatedAt || '', hoods: Object.entries(index.kol[tip]).filter(([h]) => can(h)).map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name, 'tr')) });
+  if (!can(hood)) return json({ error: 'forbidden' }, 403);
+  const rows = await getJson(env, `__kol__:${index.version}:${tip}:${hood}`, []);
+  const edits = await getJson(env, K.memberEdits, {});
+  const out = [];
+  for (const r of rows) { const e = edits[r[0]]; if (e && e.deleted) continue; out.push(e ? [r[0], e.name || r[1], e.phone !== undefined ? e.phone : r[2], e.address || r[3], r[4], r[5]] : r); }
+  return json({ ok: true, hood, rows: out });
+}
+
+// =====================================================================================
+// Elle eklenen başkan/kol kayıtlarını üye listesiyle eşleştir (ad soyad + telefon)
+// =====================================================================================
+async function leaderMatch(env, leaders, only, budget = 99) {
+  const index = await getJson(env, K.memberIndex, null);
+  if (!index || !index.nameIndex) return { done: 0 };
+  const edits = await getJson(env, K.memberEdits, {});
+  const shardCache = new Map(); let done = 0; const pending = [];
+  for (const l of leaders) {
+    if (only && !only.includes(l.id)) continue;
+    { const tk = nameTokens(l.name); const sh0 = tk.length >= 2 ? refShard(tk[tk.length - 1]) : -1; if (sh0 >= 0 && !shardCache.has(sh0) && shardCache.size >= budget) { pending.push(l.id); continue; } }
+    const tokens = nameTokens(l.name); if (tokens.length < 2) { l.uye = { durum: 'bulunamadi', at: new Date().toISOString() }; continue; }
+    const sn = tokens[tokens.length - 1]; const sh = refShard(sn);
+    if (!shardCache.has(sh)) shardCache.set(sh, await getJson(env, memberNameKey(index.version, sh), {}));
+    const cands = (shardCache.get(sh)[sn] || []).map(([hood, row]) => { const m = rowToMember(row, hood); return edits[m.id] ? { ...m, ...edits[m.id] } : m; }).filter(m => !m.deleted && nameMatches(tokens, m.name) && nameTokens(m.name).length === tokens.length);
+    const tail = phoneTail(l.phone);
+    const byPhone = tail ? cands.filter(m => phoneTail(m.phone) === tail) : [];
+    let m = null, durum = 'bulunamadi';
+    if (byPhone.length === 1) { m = byPhone[0]; durum = 'eslesti'; }
+    else if (cands.length === 1) { m = cands[0]; durum = tail && phoneTail(m.phone) && phoneTail(m.phone) !== tail ? 'telefon_farkli' : (tail && !phoneTail(m.phone) ? 'eslesti_telefonsuz' : (tail ? 'eslesti' : 'eslesti_telefonsuz')); }
+    else if (cands.length > 1) durum = 'birden_fazla';
+    l.uye = { durum, aday: cands.length, at: new Date().toISOString() };
+    if (m) {
+      Object.assign(l.uye, { id: m.id, mahalle: m.neighborhood || '', uyelik: m.joined || '', sandik: m.sandik ? String(m.sandik) : '', adres: m.address || '' });
+      if (!l.address && m.address && durum !== 'telefon_farkli') l.address = m.address;
+    }
+    done++;
+  }
+  return { done, pending };
 }
