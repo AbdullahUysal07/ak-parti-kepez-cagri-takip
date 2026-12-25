@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.25-9">
+  <meta name="app-version" content="2026.12.25-10">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -158,6 +158,7 @@
     .kl-chips{display:flex;gap:6px;flex-wrap:wrap}.kl-chips span{background:#fff4e0;color:#92400e;border-radius:99px;padding:3px 10px;font-size:.78rem}.kl-chips b{color:#b45309}
     .kol-tbl a{color:var(--brand2);text-decoration:none;font-weight:600}.kl-card .kol-tbl{margin:0}.kl-card .kol-tbl th{background:#f8fafc}
     @media (max-width:760px){.kl-stats{grid-template-columns:1fr 1fr}.kl-bar-h,.kl-go{display:none}.kl-tbl td,.kl-tbl th{padding:9px 10px}.kl-card .kol-tbl tr{margin:0;border-radius:0;border-width:0 0 1px}}
+    .member.my-hood{background:#fff8eb;border-left:3px solid #f5a400}.my-hood-tag{display:inline-block;margin-left:6px;background:#f5a400;color:#fff;font-size:.68rem;font-weight:700;border-radius:99px;padding:1px 8px;vertical-align:middle}
     .kl-count{font-size:.78rem;color:#64748b;margin:0 0 6px 2px}
     .kl-yas{display:inline-block;background:#eef4ff;color:var(--brand2);font-weight:700;font-size:.8rem;border-radius:99px;padding:2px 9px;white-space:nowrap}
     .kl-sd{display:inline-block;background:#f1f5f9;color:#334155;font-size:.78rem;font-weight:600;border-radius:8px;padding:2px 8px;white-space:nowrap}
@@ -1310,7 +1311,7 @@
       if(mode==='analysis'&&!canUseAnalysis()) mode='home';
       state.selectedLeaderNeighborhood=null; state.selectedLeader=null; state.addLeaderSlot=null; state.addedAccount=null;
       if(mode==='board'||mode==='yurutme'||mode==='ilkoord'||mode==='bolgekoord'){state.mode='list'; state.memberTab=mode; if(!state.org)loadOrg().then(render);}
-      else if(mode==='leaders'){state.mode='list'; state.memberTab='leaders'; if(state.neighborhood&&state.neighborhood!=='all')state.selectedLeaderNeighborhood=state.neighborhood;}
+      else if(mode==='leaders'){state.mode='list'; state.memberTab='leaders';}
       else if(mode==='list'){state.mode='list'; state.memberTab='members';}
       else if(mode==='mine'){state.mode='list'; state.memberTab='mine'; state.selected=null; loadMine().then(render);}
       else if(mode==='requests'){state.mode='requests'; loadRequests().then(render);}
@@ -2005,11 +2006,11 @@
     function avRow(l,inner){const u=leaderUser(l); return `<span class="mem-av">${avatarHtml(u||{name:l.name},36)}<span class="mem-txt">${inner}</span></span>`;}
     function renderLeaders(all,scoped,hoods){
       if(isBoardTab()){renderBoard(boardList()); return;}
-      const q=norm(state.query); const byHood=new Map(hoods.map(h=>[h.name,h])); const hoodList=allLeaderHoods().filter(h=>byHood.has(h)||!q||norm(h).includes(q));
+      const q=norm(state.query); const byHood=new Map(hoods.map(h=>[h.name,h])); const myH=new Set(isAdmin()?[]:((state.user&&state.user.neighborhoods)||[])); const hoodList=allLeaderHoods().filter(h=>byHood.has(h)||!q||norm(h).includes(q)).sort((a,b)=>(myH.has(b)?1:0)-(myH.has(a)?1:0));
       $('countText').textContent=state.selectedLeaderNeighborhood?`${scoped.length} başkan`:`${hoodList.length} mahalle • ${all.length} başkan`;
       const admin=isAdmin(); const sel=state.selectedLeaderNeighborhood;
       const slots=sel?HOOD_SLOTS.map(br=>{const ls=scoped.filter(l=>l.branch===br); if(ls.length)return ls.map(l=>`<div class="member ${l.id===state.selectedLeader?'active':''}" data-leader-id="${esc(l.id)}" role="button" tabindex="0">${avRow(l,`<strong>${esc(l.name)}</strong><span class="meta">${esc(leaderTitle(l))}${l.phone?' • '+esc(l.phone):''}</span>`)}</div>`).join(''); return `<div class="member slot-empty ${state.addLeaderSlot===br?'active':''}"><strong>${esc(hoodTitle(sel))} ${esc(br)} Mahalle Başkanı</strong><span class="meta">Atanmadı</span>${admin?`<button type="button" class="slot-add" data-add-leader="${esc(br)}">+ Ekle</button>`:''}</div>`;}).join('')+scoped.filter(l=>!HOOD_SLOTS.includes(l.branch)).map(l=>`<div class="member ${l.id===state.selectedLeader?'active':''}" data-leader-id="${esc(l.id)}" role="button" tabindex="0"><strong>${esc(l.name)}</strong><span class="meta">${esc(leaderTitle(l))}</span></div>`).join(''):'';
-      const body=sel?`<button type="button" class="member" data-leader-back><strong>← Mahallelere dön</strong><span class="meta">${esc(hoodTitle(sel))} Mahallesi</span></button>`+slots:hoodList.map(h=>{const x=byHood.get(h); const have=new Set(hoodLeadersOf(h).map(l=>l.branch)); const miss=HOOD_SLOTS.slice(0,2).filter(b=>!have.has(b)); return `<div class="member" data-leader-hood="${esc(h)}" role="button" tabindex="0"><strong>${esc(h)}</strong><span class="meta">${x?x.count:0} başkan${miss.length?` • <span class="miss">Eksik: ${miss.join(', ')}</span>`:''}</span></div>`;}).join('')||'<div class="empty">Başkan kaydı bulunamadı.</div>';
+      const body=sel?`<button type="button" class="member" data-leader-back><strong>← Mahallelere dön</strong><span class="meta">${esc(hoodTitle(sel))} Mahallesi</span></button>`+slots:hoodList.map(h=>{const x=byHood.get(h); const have=new Set(hoodLeadersOf(h).map(l=>l.branch)); const miss=HOOD_SLOTS.slice(0,2).filter(b=>!have.has(b)); return `<div class="member${myH.has(h)?' my-hood':''}" data-leader-hood="${esc(h)}" role="button" tabindex="0"><strong>${esc(h)}${myH.has(h)?' <span class="my-hood-tag">Sizin mahalleniz</span>':''}</strong><span class="meta">${x?x.count:0} başkan${miss.length?` • <span class="miss">Eksik: ${miss.join(', ')}</span>`:''}</span></div>`;}).join('')||'<div class="empty">Başkan kaydı bulunamadı.</div>';
       $('memberList').innerHTML=listTabs()+body;
     }
     const BOARD_LABELS={board:'yönetim kurulu üyesi',yurutme:'yürütme kurulu üyesi',ilkoord:'il koordinatörü',bolgekoord:'bölge koordinatörü'};
