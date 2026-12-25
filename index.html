@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.25-1">
+  <meta name="app-version" content="2026.12.25-2">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -132,12 +132,16 @@
     .zv-mgr{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:7px 9px;cursor:pointer;background:#fff}.zv-mgr.on{border-color:var(--brand2);background:#eaf2fd}
     .zv-mgr input{width:auto;min-height:0;margin-top:3px}.zv-mgr span{display:grid;line-height:1.25}.zv-mgr small{color:#64748b;font-size:.74rem}
     .zv-more{display:inline}.zv-more summary{display:inline;cursor:pointer;color:var(--brand2);font-weight:700}.zv-more[open] summary{margin-right:4px}
-    .ayin-card{background:linear-gradient(135deg,#0b2347,#123c7c 60%,#1d5fb8);color:#fff;border-radius:18px;padding:16px 18px;margin:0 0 14px;box-shadow:0 10px 26px rgba(11,35,71,.18)}.ayin-card .small{color:rgba(255,255,255,.78)}
-    .ayin-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.ayin-h h3{margin:0 0 2px;font-size:1.08rem}.ayin-h .secondary{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.3);white-space:nowrap}
-    .ayin-podium{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:10px;align-items:end;margin:14px 0 8px}.ayin-p{display:grid;justify-items:center;text-align:center;gap:3px;background:rgba(255,255,255,.1);border-radius:14px;padding:12px 8px}
-    .ayin-p1{order:2;background:rgba(245,164,0,.25);border:1px solid rgba(245,164,0,.6);padding-top:16px}.ayin-p2{order:1}.ayin-p3{order:3}.ayin-p b{font-size:.92rem;line-height:1.2}.ayin-medal{font-size:1.7rem;line-height:1}.ayin-pts{font-weight:900;font-size:1.05rem;color:#ffd27a}.ayin-br{font-size:.72rem;opacity:.9}
-    .ayin-foot{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.84rem;margin-top:6px}
-    .ayin-page .ayin-podium .ayin-p{background:#f5f8fd;color:#0b2347}.ayin-page .ayin-p1{background:#fff4e0;border-color:#f5a400}.ayin-page .ayin-pts{color:#b45309}.ayin-page .small{color:#64748b}
+    .ay2-card{background:#fff;border:1px solid #eadcbf;border-top:3px solid #f5a400;border-radius:16px;padding:14px 16px 12px;margin:0 0 14px;box-shadow:0 4px 14px rgba(11,35,71,.06)}
+    .ay2-h{display:flex;align-items:center;gap:10px}.ay2-ic{width:34px;height:34px;border-radius:50%;background:#fff4e0;display:grid;place-items:center;font-size:1.05rem;flex:none}.ay2-t{flex:1;display:grid;min-width:0}.ay2-t b{color:#0b2347;font-size:1rem}.ay2-t small{color:#64748b;font-size:.8rem}
+    .ay2-link{background:transparent!important;color:var(--brand2)!important;border:0!important;box-shadow:none!important;font-weight:700;font-size:.86rem;min-height:32px;padding:0 4px;white-space:nowrap}
+    .ay2-list{list-style:none;margin:10px 0 6px;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ay2-list li{display:flex;align-items:center;gap:9px;background:#f8fafc;border-radius:12px;padding:8px 10px;min-width:0}
+    .ay2-rank{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:.75rem;font-weight:800;color:#fff;flex:none}.ay2-rank.r1{background:#e0a400}.ay2-rank.r2{background:#9aa5b1}.ay2-rank.r3{background:#c07a43}
+    .ay2-who{flex:1;display:grid;min-width:0}.ay2-who b{font-size:.88rem;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ay2-who small{font-size:.72rem;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ay2-pts{display:grid;justify-items:end;font-weight:800;color:#b45309;font-size:1.05rem;line-height:1}.ay2-pts small{font-size:.62rem;font-weight:600;color:#94a3b8}
+    .ay2-foot{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.78rem;color:#475569}.ay2-foot .ay2-rule{color:#94a3b8;margin-left:auto}
+    .ay2-in{margin:10px 0 14px}
+    @media (max-width:760px){.ay2-list{grid-template-columns:1fr}.ay2-foot .ay2-rule{margin-left:0}}
     .ayin-rules{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.ayin-rules div{display:grid;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}.ayin-rules span{font-size:1.2rem;font-weight:900;color:var(--brand2)}.ayin-rules small{color:#64748b}
     @media (max-width:640px){.ayin-rules{grid-template-columns:1fr}.ayin-podium{gap:6px}.ayin-p b{font-size:.8rem}}
     .ayin-tbl td:nth-child(n+4),.ayin-tbl th:nth-child(n+4){text-align:center}.ayin-me td{background:#fff8e6}
@@ -1183,6 +1187,7 @@
       else {applyMembers(data.data,data.version,data.updatedAt,data.hoods,data.edits); cacheSet(cacheKey,{version:data.version,updatedAt:data.updatedAt,hoods:data.hoods,edits:data.edits,data:data.data});}
       if(state.memberIndex)state.memberIndex.nameIndex=nameIndex;
       if(isAdmin()&&state.memberIndex&&!nameIndex&&isManagement())buildNameIndex();
+      if(isAdmin()&&state.memberIndex&&data.refMonths===false&&isManagement())buildRefMonths();
     }
     async function loadMine(force=false){if(state.mineLoaded&&!force)return; try{const data=await api('/members/mine'); state.mine=data.members||[]; state.mineLoaded=true;}catch(e){if(e.message!=='unauthorized')toast('Üyeleriniz alınamadı.');}}
     async function loadOrg(){try{const d=await api('/org'); state.org=d.org||null;}catch(e){} if(state.user)updateDrawer();}
@@ -1639,21 +1644,22 @@
     const hoodKisa=h=>String(h||'').replace(/\s*MAH\.?$/i,'').trim();
     let ayinLoading=null;
     function loadAyin(force){if(ayinLoading&&!force)return ayinLoading; ayinLoading=api('/ayin').then(d=>{state.ayin={bu:d.bu,once:d.once,puan:d.puan,at:Date.now()}; if(state.mode==='home'&&$('ayinStrip')){const el=$('ayinStrip'); el.outerHTML=ayinStrip();} if(state.mode==='ayin')renderAyin();}).catch(()=>{}).finally(()=>{ayinLoading=null;}); return ayinLoading;}
-    function ayinPodium(list){const top=list.filter(x=>x.puan>0).slice(0,3); const md=['🥇','🥈','🥉']; return `<div class="ayin-podium">${top.map((x,i)=>`<div class="ayin-p ayin-p${i+1}"><div class="ayin-medal">${md[i]}</div>${avatarHtml({username:x.username,name:x.name},i?52:64)}<b>${esc(x.name)}</b><span class="small">${esc(hoodKisa(x.hood))}</span><div class="ayin-pts">${x.puan} puan</div><div class="ayin-br" title="Arama • Ev ziyareti • Yeni üye">📞 ${x.arama} • 🏠 ${x.ziyaret} • 👤 ${x.uye}</div></div>`).join('')}</div>`;}
+    function ayinPodium(list){const top=list.filter(x=>x.puan>0).slice(0,3); return `<ol class="ay2-list">${top.map((x,i)=>`<li><span class="ay2-rank r${i+1}">${i+1}</span>${avatarHtml({username:x.username,name:x.name},38)}<div class="ay2-who"><b>${esc(x.name)}</b><small>${esc(hoodKisa(x.hood))} • 📞 ${x.arama} · 🏠 ${x.ziyaret} · 👤 ${x.uye}</small></div><span class="ay2-pts">${x.puan}<small>puan</small></span></li>`).join('')}</ol>`;}
+    function ayinShown(){const A=state.ayin; if(!A)return null; const hasOnce=A.once&&A.once.list.some(x=>x.puan>0); return hasOnce?A.once:A.bu;}
     function ayinStrip(){const A=state.ayin; if(!A||Date.now()-A.at>10*60e3){loadAyin(); if(!A)return '<div id="ayinStrip"></div>';}
-      const once=A.once, bu=A.bu; const hasOnce=once&&once.list.some(x=>x.puan>0); const S=hasOnce?once:bu; if(!S||!S.list.some(x=>x.puan>0))return '<div id="ayinStrip"></div>';
+      const S=ayinShown(); const bu=A.bu; if(!S||!S.list.some(x=>x.puan>0))return '<div id="ayinStrip"></div>'; const gecmis=S!==bu;
       const lider=bu&&bu.list.find(x=>x.puan>0); const me=state.user&&bu&&bu.list.find(x=>x.username===state.user.username);
-      return `<section class="ayin-card" id="ayinStrip"><div class="ayin-h"><div><h3>🏆 ${hasOnce?`${esc(AY_ADI(once.ay))} Ayının Mahalle Başkanları`:`Ayın Mahalle Başkanı — ${esc(AY_ADI(bu.ay))}`}</h3><span class="small">${hasOnce?(once.final?'Kesinleşmiş sonuç':'Ayın 10\'una kadar yeni üye kayıtlarıyla güncellenir'):'Canlı sıralama, ay sonunda kesinleşir'}</span></div><button type="button" class="secondary" data-ayin-open>Sıralama →</button></div>
-        ${ayinPodium(S.list)}<div class="ayin-foot">${hasOnce&&lider?`<span>Bu ay şu an lider: <b>${esc(lider.name)}</b> (${lider.puan} puan)</span>`:''}${me?`<span>Sizin bu ayki puanınız: <b>${me.puan}</b>${me.sira?` • ${me.sira}. sıra`:''}</span>`:''}<span class="small">Arama 1 • Ev ziyareti 2 • Yeni üye 10 puan</span></div></section>`;}
+      return `<section class="ay2-card" id="ayinStrip"><div class="ay2-h"><span class="ay2-ic">🏆</span><div class="ay2-t"><b>Ayın Mahalle Başkanları</b><small>${esc(AY_ADI(S.ay))} • ${gecmis?(S.final?'kesin sonuç':'ara sonuç, ayın 10\'unda kesinleşir'):'canlı sıralama'}</small></div><button type="button" class="ay2-link" data-ayin-open="${esc(S.ay)}">Tüm sıralama ›</button></div>
+        ${ayinPodium(S.list)}<div class="ay2-foot">${gecmis&&lider?`<span>${esc(AY_ADI(bu.ay))} lideri: <b>${esc(lider.name)}</b> · ${lider.puan} puan</span>`:''}${me?`<span>Bu ayki puanınız: <b>${me.puan}</b>${me.sira?` · ${me.sira}. sıra`:''}</span>`:''}<span class="ay2-rule">Arama 1 · Ev ziyareti 2 · Yeni üye 10 puan</span></div></section>`;}
     function renderAyin(){$('countText').textContent='Ayın Mahalle Başkanı'; $('memberList').innerHTML=''; const A=state.ayin; if(!A){$('detail').innerHTML='<div class="admin-shell"><div class="empty">Yükleniyor…</div></div>'; loadAyin(); return;}
-      const now=A.bu.ay; const ay=state.ayinAy||now; const S=ay===now?A.bu:ay===A.once.ay?A.once:(state.ayinSnap&&state.ayinSnap.ay===ay?state.ayinSnap:null);
+      const now=A.bu.ay; const ay=state.ayinAy||(ayinShown()||A.bu).ay; const S=ay===now?A.bu:ay===A.once.ay?A.once:(state.ayinSnap&&state.ayinSnap.ay===ay?state.ayinSnap:null);
       if(!S){$('detail').innerHTML='<div class="admin-shell"><div class="empty">Yükleniyor…</div></div>'; api('/ayin?ay='+ay).then(d=>{state.ayinSnap=d.snap; renderAyin();}).catch(()=>toast('Sıralama alınamadı.')); return;}
       const months=Array.from({length:12},(_,i)=>{const [y,m]=now.split('-').map(Number); const d=new Date(Date.UTC(y,m-1-i,1)); return d.toISOString().slice(0,7);});
       const me=state.user&&state.user.username; const live=ay===now;
       $('detail').innerHTML=`<div class="admin-shell ayin-page"><div class="admin-section-head"><h2>🏆 Ayın Mahalle Başkanı</h2><div class="zv-head-tools"><select id="ayinAy">${months.map(m=>`<option value="${m}" ${m===ay?'selected':''}>${AY_ADI(m)}${m===now?' (bu ay)':''}</option>`).join('')}</select>${isAdmin()?'<button type="button" class="secondary" data-ayin-yenile>Yeniden hesapla</button>':''}</div></div>
         <div class="ayin-rules"><div><b>📞 Arama</b><span>1 puan</span><small>Aynı üyeye aynı gün yapılan tekrar aramalar bir kez sayılır.</small></div><div><b>🏠 Ev ziyareti</b><span>2 puan</span><small>Uygulamaya girilen her mahalle ziyareti raporu.</small></div><div><b>👤 Yeni üye</b><span>10 puan</span><small>AKBİS listesinde referansı siz olan ve o ay üye olanlar.</small></div></div>
         <p class="small">${live?'Canlı sıralama: puanlar kendiliğinden hesaplanır, yaklaşık 15 dakikada bir güncellenir. Ay bitince ilk 3 kişi ana sayfada “Ayın Mahalle Başkanları” olarak bir ay boyunca gösterilir.':S.final?'Bu ayın sonucu kesinleşti.':'Bu ay bitti; geç yüklenen AKBİS listesindeki yeni üyeler için sonuç bir sonraki ayın 10\'una kadar güncellenebilir.'} ${S.uyeHazir===false?'<b>Yeni üye puanları için yöneticinin güncel AKBİS listesini bir kez yeniden yüklemesi gerekiyor.</b>':`Yeni üye sayıları son yüklenen AKBİS listesine göredir${S.uyeKaynak?` (yükleme: ${esc(fmtDate(S.uyeKaynak))})`:''}.`}</p>
-        ${S.list.some(x=>x.puan>0)?ayinPodium(S.list):''}
+        ${S.list.some(x=>x.puan>0)?`<div class="ay2-card ay2-in"><div class="ay2-h"><span class="ay2-ic">🏆</span><div class="ay2-t"><b>${esc(AY_ADI(ay))} — ilk 3</b><small>${live?'canlı sıralama':S.final?'kesin sonuç':'ara sonuç'}</small></div></div>${ayinPodium(S.list)}</div>`:''}
         <div class="zv-tbl-wrap"><table class="nb-table ayin-tbl"><thead><tr><th>Sıra</th><th>Mahalle başkanı</th><th>Mahalle</th><th>📞 Arama</th><th>🏠 Ziyaret</th><th>👤 Yeni üye</th><th>Puan</th></tr></thead><tbody>${S.list.map(x=>`<tr class="${x.username===me?'ayin-me':''}"><td>${x.sira?`<b>${x.sira}</b>`:'—'}</td><td><b>${esc(x.name)}</b></td><td>${esc(hoodKisa(x.hood))}</td><td>${x.arama}</td><td>${x.ziyaret}</td><td>${x.uye}</td><td><b>${x.puan}</b></td></tr>`).join('')||'<tr><td colspan="7" class="small">Mahalle başkanı bulunamadı.</td></tr>'}</tbody></table></div>
         <div class="actions"><button type="button" class="secondary" data-ayin-xlsx>📥 Excel'e aktar</button></div></div>`;}
     function ayinXlsx(){const A=state.ayin; const ay=state.ayinAy||A.bu.ay; const S=ay===A.bu.ay?A.bu:ay===A.once.ay?A.once:state.ayinSnap; if(!S)return; const sh=xlSheet(); const last=6;
@@ -1698,7 +1704,7 @@
     const LM_TXT={eslesti:['ok','✓ Üyelikle eşleşti (ad + telefon)'],eslesti_telefonsuz:['ok','✓ Üyelikle eşleşti (yalnızca ad; telefon doğrulanamadı)'],telefon_farkli:['warn','⚠ Aynı isimde üye var ama telefon farklı'],birden_fazla:['warn','⚠ Aynı isimde birden çok üye var, telefonla ayırt edilemedi'],bulunamadi:['bad','✕ Üye listesinde bulunamadı']};
     function leaderUyeHtml(l){const u=l.uye; if(!u)return ''; const [c,t]=LM_TXT[u.durum]||['bad','—']; return `<div class="lm-badge lm-${c}">${esc(t)}${u.aday>1&&u.durum!=='eslesti'?` (${u.aday} aday)`:''}${u.mahalle?` • ${esc(hoodKisa(u.mahalle))}`:''}${u.uyelik?` • üyelik ${esc(fmtDay(u.uyelik))}`:''}${u.sandik?` • sandık ${esc(u.sandik)}`:''}</div>`;}
     document.addEventListener('click',async e=>{const t=e.target; if(!t.closest)return; let x;
-      if(t.closest('[data-ayin-open]')){state.ayinAy=null; setMode('ayin'); return;}
+      if((x=t.closest('[data-ayin-open]'))){state.ayinAy=x.dataset.ayinOpen||null; setMode('ayin'); return;}
       if(t.closest('[data-ayin-yenile]')){const b=t.closest('button'); b.disabled=true; try{const d=await api('/ayin/yenile',{method:'POST',json:{ay:state.ayinAy||state.ayin.bu.ay}}); if(d.snap.ay===state.ayin.bu.ay)state.ayin.bu=d.snap; else if(d.snap.ay===state.ayin.once.ay)state.ayin.once=d.snap; else state.ayinSnap=d.snap; renderAyin(); toast('Puanlar yeniden hesaplandı.');}catch(err){b.disabled=false; toast('Hesaplanamadı.');} return;}
       if(t.closest('[data-ayin-xlsx]')){ayinXlsx(); return;}
       if((x=t.closest('[data-kol-tip]'))){state.kolTip=x.dataset.kolTip; state.kolHood=null; state.kolQ=''; renderKollar(); return;}
@@ -1710,6 +1716,11 @@
     });
     document.addEventListener('input',e=>{if(state.mode!=='kollar'||e.target.id!=='kolQ')return; state.kolQ=e.target.value; const pos=e.target.selectionStart; clearTimeout(renderKollar.tm); renderKollar.tm=setTimeout(()=>{renderKollar(); const n=$('kolQ'); if(n){n.focus(); n.setSelectionRange(pos,pos);}},220);});
     document.addEventListener('change',e=>{if(state.mode==='kollar'&&e.target.id==='kolSort'){state.kolSort=e.target.value; renderKollar();} if(state.mode==='ayin'&&e.target.id==='ayinAy'){state.ayinAy=e.target.value; renderAyin();}});
+    // Ayın mahalle başkanı yeni üye sayıları: sunucuda yoksa yöneticinin cihazındaki üye listesinden bir kez hesaplanıp gönderilir
+    let refMonthsSent=false;
+    async function buildRefMonths(){if(refMonthsSent||!state.members.length||!state.memberIndex)return; refMonthsSent=true; const from=(()=>{const d=new Date(); d.setMonth(d.getMonth()-14); return d.toISOString().slice(0,7);})(); const out={};
+      for(const m of state.members){const j=String(m.joined||''); if(!/^\d{4}-\d{2}/.test(j)||j.slice(0,7)<from)continue; const ym=j.slice(0,7); new Set((m.refs||[]).map(refKey).filter(Boolean)).forEach(k=>{const o=(out[k]=out[k]||{}); o[ym]=(o[ym]||0)+1;});}
+      try{await api('/admin/refmonths',{method:'POST',json:{version:state.memberIndex.version,data:out}}); state.ayin=null; if(state.mode==='home'||state.mode==='ayin')render();}catch(e){refMonthsSent=false;}}
     async function loadNobet(){try{const d=await api('/nobet'); state.nobet=d;}catch(e){state.nobet=state.nobet||null;} nbNav(); return state.nobet;}
     function nbNav(){const el=$('navNobetSub'); if(!el)return; const N=state.nobet; const e=N&&N.days[N.today]; el.textContent=e?nbName(e.name):'';}
     function nbMonthDays(ym){const [y,m]=ym.split('-').map(Number); const n=new Date(y,m,0).getDate(); return Array.from({length:n},(_,i)=>`${ym}-${String(i+1).padStart(2,'0')}`);}

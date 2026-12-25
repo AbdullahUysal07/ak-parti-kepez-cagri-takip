@@ -383,14 +383,14 @@ async function membersResponse(env, user, have) {
   const allowed = index.hoods.map(h => h.name).filter(h => userCanSeeHood(user, h));
   const hoods = index.hoods.filter(h => allowed.includes(h.name));
   // Cihazda aynı sürüm varsa listeyi tekrar gönderme; sadece düzenlemeleri gönder.
-  if (have && have === index.version) return textResponse(`{"ok":true,"unchanged":true,"nameIndex":${index.nameIndex ? 'true' : 'false'},"version":${JSON.stringify(index.version)},"updatedAt":${JSON.stringify(index.updatedAt || '')},"hoods":${JSON.stringify(hoods)},"edits":${edits}}`);
+  if (have && have === index.version) return textResponse(`{"ok":true,"unchanged":true,"nameIndex":${index.nameIndex ? 'true' : 'false'},"refMonths":${index.refMonths ? 'true' : 'false'},"version":${JSON.stringify(index.version)},"updatedAt":${JSON.stringify(index.updatedAt || '')},"hoods":${JSON.stringify(hoods)},"edits":${edits}}`);
   // Mahalle verileri KV'den bayt akışı olarak doğrudan yanıta aktarılır; büyük listeyi
   // sunucuda çözüp yeniden üretmeye gerek kalmaz (işlemci süresi düşük kalır).
   const { readable, writable } = new TransformStream();
   const writer = writable.getWriter();
   (async () => {
     try {
-      await writer.write(encoder.encode(`{"ok":true,"nameIndex":${index.nameIndex ? 'true' : 'false'},"version":${JSON.stringify(index.version)},"updatedAt":${JSON.stringify(index.updatedAt || '')},"hoods":${JSON.stringify(hoods)},"edits":${edits},"data":{`));
+      await writer.write(encoder.encode(`{"ok":true,"nameIndex":${index.nameIndex ? 'true' : 'false'},"refMonths":${index.refMonths ? 'true' : 'false'},"version":${JSON.stringify(index.version)},"updatedAt":${JSON.stringify(index.updatedAt || '')},"hoods":${JSON.stringify(hoods)},"edits":${edits},"data":{`));
       let first = true;
       // Tüm mahalleleri aynı anda iste, sırayla yanıta yaz
       const streams = allowed.map(hood => env.SUBSCRIPTIONS.get(memberHoodKey(index.version, hood), 'stream'));
@@ -1788,6 +1788,17 @@ async function handle(request, env, ctx) {
     else if (kind === 'refmonths') await env.SUBSCRIPTIONS.put(`__members_refmonths__:${version}`, text);
     else return json({ error: 'bad_kind' }, 400);
     return json({ ok: true });
+  }
+  // Yeni üye sayıları (ayın mahalle başkanı): listeyi yeniden yüklemeden, yöneticinin cihazındaki üye listesinden hesaplanıp gönderilir
+  if (path === '/admin/refmonths' && method === 'POST') {
+    const denied = requireAdmin(); if (denied) return denied;
+    const b = await body(); const index = await getJson(env, K.memberIndex, null);
+    if (!index || b.version !== index.version || !b.data || typeof b.data !== 'object') return json({ error: 'bad_request' }, 400);
+    const data = {}; for (const [k, o] of Object.entries(b.data).slice(0, 50000)) { if (!o || typeof o !== 'object') continue; const x = {}; for (const [m, n] of Object.entries(o)) if (/^\d{4}-\d{2}$/.test(m)) x[m] = Number(n) || 0; data[clean(k, 120)] = x; }
+    await env.SUBSCRIPTIONS.put(`__members_refmonths__:${index.version}`, JSON.stringify(data));
+    index.refMonths = true; await putJson(env, K.memberIndex, index);
+    { const ym = trToday().date.slice(0, 7); await env.SUBSCRIPTIONS.delete(ayinKey(ym)); const pv = await getJson(env, ayinKey(ymShift(ym, -1)), null); if (pv && !pv.final) await env.SUBSCRIPTIONS.delete(ayinKey(ymShift(ym, -1))); }
+    return json({ ok: true, refs: Object.keys(data).length });
   }
   if (path === '/admin/import/finish' && method === 'POST') {
     const denied = requireAdmin(); if (denied) return denied;
