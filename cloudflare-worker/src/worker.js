@@ -3067,7 +3067,8 @@ async function zvRoute(request, env, user, path, method, url, body) {
 // =====================================================================================
 // Ayın Mahalle Başkanı: arama 1 puan, ev ziyareti 2 puan, yeni üye 10 puan (aylık, otomatik)
 // =====================================================================================
-const AYIN_PUAN = { arama: 1, ziyaret: 2, uye: 10 };
+const AYIN_PUAN = { arama: 0.5, ziyaret: 2, uye: 10 };
+const AYIN_V = 2; // puan kuralı değişince eski ara sonuçlar yeniden hesaplanır
 // Test aşaması: yalnızca bu kullanıcılar görür
 const AYIN_USERS = ['hasan_demir', 'ilkaygunesss'];
 const ayinCan = u => !!u && (AYIN_USERS.includes(u.username) || !!u.integration);
@@ -3077,9 +3078,9 @@ function ymShift(ym, n) { const [y, m] = ym.split('-').map(Number); const d = ne
 async function ayinHesapla(env, ym) {
   const users = (await loadUsers(env)).filter(u => !u.disabled && u.group === 'mahalle');
   const [logs, reqs, index, prev] = await Promise.all([getJson(env, K.logs, []), getJson(env, K.requests, []), getJson(env, K.memberIndex, null), getJson(env, ayinKey(ym), null)]);
-  // Aramalar: aynı üyeye aynı gün yapılan tekrar aramalar tek sayılır
+  // Aramalar: yalnızca açıklama (not) yazılanlar sayılır; aynı üyeye aynı gün yapılan tekrar aramalar tek sayılır
   const calls = new Map();
-  for (const l of logs) { const d = trIsoDay(l.time); if (!d.startsWith(ym) || !l.username) continue; let s = calls.get(l.username); if (!s) calls.set(l.username, s = new Set()); s.add(`${l.memberId || l.memberName}|${d}`); }
+  for (const l of logs) { const d = trIsoDay(l.time); if (!d.startsWith(ym) || !l.username) continue; if (String(l.note || '').replace(/\s+/g, '').length < 3) continue; let s = calls.get(l.username); if (!s) calls.set(l.username, s = new Set()); s.add(`${l.memberId || l.memberName}|${d}`); }
   const visits = new Map();
   for (const r of reqs) { if (r.category !== 'Mahalle Ziyareti' || !r.username || r.deleted) continue; const d = (r.visit && r.visit.date) || trIsoDay(r.time); if (d.startsWith(ym)) visits.set(r.username, (visits.get(r.username) || 0) + 1); }
   // Yeni üyeler: AKBİS listesindeki "Referanslar" alanında adı geçen ve üyelik tarihi bu ayda olanlar
@@ -3096,21 +3097,21 @@ async function ayinHesapla(env, ym) {
   // Arama kayıtları 10.000 ile sınırlı: o ayın başından eski kayıt silinmişse önceki hesaptan düşük sayma
   const oldest = logs.length ? logs[logs.length - 1].time : '';
   const truncated = logs.length >= 9990 && trIsoDay(oldest) > ym + '-01';
-  const pv = new Map(((prev && prev.list) || []).map(x => [x.username, x]));
+  const pv = new Map(((prev && prev.v === AYIN_V && prev.list) || []).map(x => [x.username, x]));
   const list = users.map(u => {
     let arama = (calls.get(u.username) || new Set()).size; if (truncated && pv.has(u.username)) arama = Math.max(arama, pv.get(u.username).arama || 0);
     const ziyaret = visits.get(u.username) || 0, uye = uyeSay.get(u.username) || 0;
-    return { username: u.username, name: u.name, hood: (u.neighborhoods || [])[0] || '', arama, ziyaret, uye, puan: arama * AYIN_PUAN.arama + ziyaret * AYIN_PUAN.ziyaret + uye * AYIN_PUAN.uye };
+    return { username: u.username, name: u.name, hood: (u.neighborhoods || [])[0] || '', arama, ziyaret, uye, puan: Math.round((arama * AYIN_PUAN.arama + ziyaret * AYIN_PUAN.ziyaret + uye * AYIN_PUAN.uye) * 10) / 10 };
   }).sort((a, b) => b.puan - a.puan || b.uye - a.uye || b.ziyaret - a.ziyaret || b.arama - a.arama || a.name.localeCompare(b.name, 'tr'));
   let rank = 0, last = null; list.forEach((x, i) => { if (x.puan !== last) { rank = i + 1; last = x.puan; } x.sira = x.puan ? rank : null; });
   const today = trToday().date; const final = ymShift(ym, 1) + '-10' < today; // bir sonraki ayın 10'undan sonra kesinleşir (geç yüklenen AKBİS listesi için süre)
-  const snap = { ay: ym, list, final: final && uyeHazir, computedAt: new Date().toISOString(), uyeKaynak: index ? (index.updatedAt || '') : '', uyeHazir, uyeYontem: typeof uyeYontem !== 'undefined' ? uyeYontem : 'tarih', uyeYukleme: typeof uyeYukleme !== 'undefined' ? uyeYukleme : [] };
+  const snap = { v: AYIN_V, ay: ym, list, final: final && uyeHazir, computedAt: new Date().toISOString(), uyeKaynak: index ? (index.updatedAt || '') : '', uyeHazir, uyeYontem: typeof uyeYontem !== 'undefined' ? uyeYontem : 'tarih', uyeYukleme: typeof uyeYukleme !== 'undefined' ? uyeYukleme : [] };
   await putJson(env, ayinKey(ym), snap);
   return snap;
 }
 async function ayinGet(env, ym, force) {
   const snap = await getJson(env, ayinKey(ym), null);
-  if (snap && !force && (snap.final || Date.now() - Date.parse(snap.computedAt) < 15 * 60e3)) return snap;
+  if (snap && !force && (snap.final || (snap.v === AYIN_V && Date.now() - Date.parse(snap.computedAt) < 15 * 60e3))) return snap;
   if (snap && snap.final && !force) return snap;
   return ayinHesapla(env, ym);
 }
