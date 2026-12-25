@@ -326,6 +326,7 @@ function publicUser(u) {
     title: USER_TITLES[u.username] || '',
     zv: ADMIN_USERNAMES.includes(u.username) || ['AYSE OZYURT'].includes(nobetNorm(u.name)),
     kol: kolAccess(u),
+    ayin: AYIN_USERS.includes(u.username),
     canAnalysis: true,
     mustChangePassword: u.password === DEFAULT_PASSWORD
   };
@@ -1963,6 +1964,7 @@ async function handle(request, env, ctx) {
     await putJson(env, K.leaders, leaders); return json({ ok: true, ...r, leaders });
   }
   // Ayın mahalle başkanı (herkes görebilir)
+  if ((path === '/ayin' || path === '/ayin/yenile') && !ayinCan(user)) return json({ error: 'forbidden' }, 403);
   if (path === '/ayin' && method === 'GET') {
     const now = trToday().date.slice(0, 7); const ay = url.searchParams.get('ay');
     if (ay && /^\d{4}-\d{2}$/.test(ay)) { if (ay > now) return json({ error: 'bad_month' }, 400); return json({ ok: true, snap: await ayinGet(env, ay) }); }
@@ -3066,6 +3068,9 @@ async function zvRoute(request, env, user, path, method, url, body) {
 // Ayın Mahalle Başkanı: arama 1 puan, ev ziyareti 2 puan, yeni üye 10 puan (aylık, otomatik)
 // =====================================================================================
 const AYIN_PUAN = { arama: 1, ziyaret: 2, uye: 10 };
+// Test aşaması: yalnızca bu kullanıcılar görür
+const AYIN_USERS = ['hasan_demir', 'ilkaygunesss'];
+const ayinCan = u => !!u && (AYIN_USERS.includes(u.username) || !!u.integration);
 const ayinKey = ym => `__ayin__:${ym}`;
 const trIsoDay = iso => { const t = Date.parse(iso); return isNaN(t) ? '' : new Date(t + 3 * 3600e3).toISOString().slice(0, 10); };
 function ymShift(ym, n) { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); }
