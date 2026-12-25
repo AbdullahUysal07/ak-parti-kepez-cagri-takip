@@ -3068,7 +3068,7 @@ async function zvRoute(request, env, user, path, method, url, body) {
 // Ayın Mahalle Başkanı: arama 1 puan, ev ziyareti 2 puan, yeni üye 10 puan (aylık, otomatik)
 // =====================================================================================
 const AYIN_PUAN = { arama: 0.5, ziyaret: 2, uye: 10 };
-const AYIN_V = 2; // puan kuralı değişince eski ara sonuçlar yeniden hesaplanır
+const AYIN_V = 3; // puan kuralı değişince eski ara sonuçlar yeniden hesaplanır
 // Test aşaması: yalnızca bu kullanıcılar görür
 const AYIN_USERS = ['hasan_demir', 'ilkaygunesss'];
 const ayinCan = u => !!u && (AYIN_USERS.includes(u.username) || !!u.integration);
@@ -3090,8 +3090,10 @@ async function ayinHesapla(env, ym) {
     const keysOf = u => [...new Set([u.name, u.refName].map(refKey).filter(Boolean))];
     // Öncelik: o ay içindeki haftalık AKBİS yüklemelerinde listeye ilk kez girenler; o ay hiç yükleme kaydı yoksa üyelik tarihi
     const hafta = await getJson(env, `__ayin_uye__:${ym}`, null);
-    if (hafta && hafta.uploads && hafta.uploads.length) { for (const u of users) uyeSay.set(u.username, keysOf(u).reduce((a, k) => a + (hafta.refs[k] || 0), 0)); var uyeYontem = 'haftalik', uyeYukleme = hafta.uploads.map(x => x.at); }
-    else if (months) { for (const u of users) uyeSay.set(u.username, keysOf(u).reduce((a, k) => a + ((months[k] || {})[ym] || 0), 0)); }
+    // Sayım, en son yüklenen AKBİS listesindeki üyelik tarihine göre yapılır: her çarşamba yüklenen listeyle güncellenir,
+    // aynı liste tekrar yüklenince değişmez. (Yükleme farkları yalnızca bilgi için tutulur.)
+    if (hafta && hafta.uploads && hafta.uploads.length) var uyeYukleme = hafta.uploads.map(x => x.at);
+    if (months) { for (const u of users) uyeSay.set(u.username, keysOf(u).reduce((a, k) => a + ((months[k] || {})[ym] || 0), 0)); }
   }
   const uyeHazir = !!(index && index.refMonths) || typeof uyeYontem !== 'undefined';
   // Arama kayıtları 10.000 ile sınırlı: o ayın başından eski kayıt silinmişse önceki hesaptan düşük sayma
@@ -3105,7 +3107,7 @@ async function ayinHesapla(env, ym) {
   }).sort((a, b) => b.puan - a.puan || b.uye - a.uye || b.ziyaret - a.ziyaret || b.arama - a.arama || a.name.localeCompare(b.name, 'tr'));
   let rank = 0, last = null; list.forEach((x, i) => { if (x.puan !== last) { rank = i + 1; last = x.puan; } x.sira = x.puan ? rank : null; });
   const today = trToday().date; const final = ymShift(ym, 1) + '-10' < today; // bir sonraki ayın 10'undan sonra kesinleşir (geç yüklenen AKBİS listesi için süre)
-  const snap = { v: AYIN_V, ay: ym, list, final: final && uyeHazir, computedAt: new Date().toISOString(), uyeKaynak: index ? (index.updatedAt || '') : '', uyeHazir, uyeYontem: typeof uyeYontem !== 'undefined' ? uyeYontem : 'tarih', uyeYukleme: typeof uyeYukleme !== 'undefined' ? uyeYukleme : [] };
+  const snap = { v: AYIN_V, ay: ym, list, final: final && uyeHazir, computedAt: new Date().toISOString(), uyeKaynak: index ? (index.updatedAt || '') : '', uyeHazir, uyeYontem: 'tarih', uyeYukleme: typeof uyeYukleme !== 'undefined' ? uyeYukleme : [] };
   await putJson(env, ayinKey(ym), snap);
   return snap;
 }
