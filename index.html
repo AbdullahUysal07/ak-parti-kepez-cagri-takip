@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.25-8">
+  <meta name="app-version" content="2026.12.25-9">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -158,8 +158,22 @@
     .kl-chips{display:flex;gap:6px;flex-wrap:wrap}.kl-chips span{background:#fff4e0;color:#92400e;border-radius:99px;padding:3px 10px;font-size:.78rem}.kl-chips b{color:#b45309}
     .kol-tbl a{color:var(--brand2);text-decoration:none;font-weight:600}.kl-card .kol-tbl{margin:0}.kl-card .kol-tbl th{background:#f8fafc}
     @media (max-width:760px){.kl-stats{grid-template-columns:1fr 1fr}.kl-bar-h,.kl-go{display:none}.kl-tbl td,.kl-tbl th{padding:9px 10px}.kl-card .kol-tbl tr{margin:0;border-radius:0;border-width:0 0 1px}}
-    .kol-tbl td:nth-child(3),.kol-tbl td:nth-child(5){text-align:center}.kol-wa{text-decoration:none}
-    @media (max-width:640px){.kol-tbl thead{display:none}.kol-tbl,.kol-tbl tbody{display:block}.kol-tbl tr{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff}.kol-tbl td{border:0!important;padding:0!important;text-align:left!important}.kol-tbl td:nth-child(1){grid-row:span 3;color:#94a3b8;font-size:.8rem}.kol-tbl td:nth-child(2){grid-column:2}.kol-tbl td:nth-child(3){grid-column:3;grid-row:1;font-weight:800;color:var(--brand2)}.kol-tbl td:nth-child(3)::after{content:' yaş';font-weight:600;font-size:.75rem}.kol-tbl td:nth-child(4){grid-column:2/4}.kol-tbl td:nth-child(5){grid-column:2/4;font-size:.8rem;color:#64748b}.kol-tbl td:nth-child(5)::before{content:'Sandık: '}.kol-tbl td:nth-child(6){grid-column:2/4}}
+    .kl-count{font-size:.78rem;color:#64748b;margin:0 0 6px 2px}
+    .kl-yas{display:inline-block;background:#eef4ff;color:var(--brand2);font-weight:700;font-size:.8rem;border-radius:99px;padding:2px 9px;white-space:nowrap}
+    .kl-sd{display:inline-block;background:#f1f5f9;color:#334155;font-size:.78rem;font-weight:600;border-radius:8px;padding:2px 8px;white-space:nowrap}
+    .kl-tel{display:inline-flex;align-items:center;gap:4px;color:var(--brand2)!important;font-weight:700;text-decoration:none;white-space:nowrap}
+    .kl-wa{display:inline-block;margin-left:8px;background:#e8f8ee;color:#15803d!important;font-weight:700;font-size:.75rem;border-radius:99px;padding:2px 9px;text-decoration:none}
+    .kl-yok{color:#94a3b8;font-size:.8rem}.kc-adr{font-size:.84rem;color:#475569}.kc-yas,.kc-sd{text-align:center}
+    @media (max-width:640px){
+      .kl-tools{display:grid;grid-template-columns:1fr auto;gap:8px}.kl-tools input{grid-column:1/-1;min-width:0}.kl-tools select{max-width:none;width:100%}.kl-tools button{white-space:nowrap}
+      .kl-hoodhead{display:grid;grid-template-columns:auto 1fr;gap:10px}.kl-hoodhead .kl-chips{grid-column:1/-1}
+      .kol-tbl thead{display:none}.kol-tbl,.kol-tbl tbody{display:block}
+      .kol-tbl tr{display:grid;grid-template-columns:1fr auto;gap:6px 10px;padding:12px 14px;border-bottom:1px solid #eef2f7;background:#fff}
+      .kol-tbl td{border:0!important;padding:0!important;text-align:left!important;background:transparent!important}
+      .kol-tbl .kc-n{display:none}.kol-tbl .kc-ad{grid-column:1;grid-row:1;font-size:.95rem;align-self:center}.kol-tbl .kc-yas{grid-column:2;grid-row:1;align-self:center}
+      .kol-tbl .kc-tel{grid-column:1;grid-row:2;align-self:center}.kol-tbl .kc-sd{grid-column:2;grid-row:2;align-self:center;text-align:right!important}
+      .kol-tbl .kc-adr{grid-column:1/-1;grid-row:3;font-size:.8rem;color:#64748b;line-height:1.35}
+      .kol-tbl tr:last-child{border-bottom:0}}
     .lm-badge{font-size:.78rem;font-weight:700;border-radius:8px;padding:3px 9px;margin:-2px 0 8px;width:fit-content}.lm-ok{background:#ecfdf3;color:#166534}.lm-warn{background:#fff7e6;color:#b45309}.lm-bad{background:#f1f5f9;color:#64748b}.fact .lm-badge{margin:0}
     .zv-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:12px 0}.zv-stat{display:grid;gap:2px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;color:#0b2347;min-height:0}.zv-stat b{font-size:1.7rem;line-height:1}.zv-stat span{font-size:.82rem;color:#64748b;font-weight:600}button.zv-stat:hover{border-color:var(--brand2)}
     .zv-shell{min-width:0;max-width:100%}.zv-shell #zvBody{min-width:0;max-width:100%;overflow-x:hidden}.zv-tbl-wrap{max-width:100%;-webkit-overflow-scrolling:touch}
@@ -1691,6 +1705,8 @@
     async function loadKol(tip){try{const d=await api('/kollar?tip='+tip); state.kol=state.kol||{}; state.kol[tip]={ready:d.ready,hoods:d.hoods||[],updatedAt:d.updatedAt||'',rows:{}};}catch(e){state.kol=state.kol||{}; state.kol[tip]={error:true,hoods:[],rows:{}};}}
     async function loadKolHood(tip,hood){try{const d=await api(`/kollar?tip=${tip}&hood=${encodeURIComponent(hood)}`); state.kol[tip].rows[hood]=d.rows||[];}catch(e){state.kol[tip].rows[hood]=null; toast('Liste alınamadı.');}}
     function kolRows(tip,hood){const rows=(state.kol[tip].rows[hood]||[]).map(r=>({id:r[0],name:r[1],phone:r[2],address:r[3],sandik:r[4],yas:kolYas(r[5])})); return tip==='genc'?rows.filter(r=>r.yas!==null&&r.yas<30):rows;}
+    function kolAdres(a){let s=String(a||'').trim().replace(/^ANTALYA\s+KEPEZ\s+/i,'').replace(/^.*?\bMAH(?:\.|ALLES[İI]\b|\s)\s*/i,'');return /[0-9A-Za-zÇĞİÖŞÜçğıöşü]{2,}/.test(s)?s:'';}
+    function kolTelFmt(t){const d=String(t||'').replace(/\D/g,'');return d.length===11?`${d.slice(0,4)} ${d.slice(4,7)} ${d.slice(7,9)} ${d.slice(9)}`:t;}
     function renderKollar(){const tip=state.kolTip; $('countText').textContent=tip==='genc'?'Gençlik Kolları':'Kadın Kolları'; $('memberList').innerHTML='';
       if(!kolCan(tip)){$('detail').innerHTML='<div class="admin-shell"><div class="empty">Bu bölümü görme yetkiniz yok.</div></div>'; return;}
       const K0=state.kol&&state.kol[tip]; if(!K0){$('detail').innerHTML='<div class="admin-shell"><div class="empty">Yükleniyor…</div></div>'; loadKol(tip).then(()=>{if(state.mode==='kollar'&&state.kolTip===tip)renderKollar();}); return;}
@@ -1709,7 +1725,7 @@
       const yasG=tip==='genc'?[[18,21],[22,25],[26,29]].map(([a,b])=>[`${a}-${b}`,kolRows(tip,hood).filter(r=>r.yas>=a&&r.yas<=b).length]):null;
       $('detail').innerHTML=`<div class="admin-shell kl-page">${head}<div class="kl-hoodhead"><button type="button" class="secondary" data-kol-back>‹ Mahalleler</button><div class="kl-hh-t"><b>${esc(hoodKisa(hood))}</b><span>${kolRows(tip,hood).length.toLocaleString('tr-TR')} ${tip==='genc'?'genç':'kadın'} üye</span></div>${yasG?`<div class="kl-chips">${yasG.map(([k,n])=>`<span><b>${n}</b> ${k} yaş</span>`).join('')}</div>`:''}</div>
         <div class="kl-tools"><input id="kolQ" placeholder="Ad, telefon, adres, sandık ara" value="${esc(state.kolQ||'')}"><select id="kolSort">${[['ad','Ada göre'],['yas','Yaşa göre'],['sandik','Sandığa göre']].map(([k,v])=>`<option value="${k}" ${so===k?'selected':''}>${v}</option>`).join('')}</select><button type="button" class="secondary" data-kol-xlsx>📥 Excel'e aktar</button></div>
-        <div class="kl-card"><table class="nb-table kol-tbl"><thead><tr><th>#</th><th>Ad Soyad</th><th>Yaş</th><th>Telefon</th><th>Sandık</th><th>Adres</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${i+1}</td><td><b>${esc(r.name)}</b></td><td>${r.yas??'-'}</td><td>${r.phone?`<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>${waLink(r.phone)?` <a class="kol-wa" href="${esc(waLink(r.phone))}" target="_blank" rel="noopener" title="WhatsApp">💬</a>`:''}`:'-'}</td><td>${esc(r.sandik||'-')}</td><td class="small">${esc(r.address||'')}</td></tr>`).join('')||'<tr><td colspan="6" class="small">Kayıt bulunamadı.</td></tr>'}</tbody></table></div></div>`;}
+        <div class="kl-count">${rows.length.toLocaleString('tr-TR')} kişi listeleniyor</div><div class="kl-card"><table class="nb-table kol-tbl"><thead><tr><th>#</th><th>Ad Soyad</th><th>Yaş</th><th>Telefon</th><th>Sandık</th><th>Adres</th></tr></thead><tbody>${rows.map((r,i)=>{const ad=kolAdres(r.address);return `<tr><td class="kc-n">${i+1}</td><td class="kc-ad"><b>${esc(r.name)}</b></td><td class="kc-yas">${r.yas!=null?`<span class="kl-yas">${r.yas} yaş</span>`:'-'}</td><td class="kc-tel">${r.phone?`<a class="kl-tel" href="tel:${esc(r.phone)}">📞 ${esc(kolTelFmt(r.phone))}</a>${waLink(r.phone)?`<a class="kl-wa" href="${esc(waLink(r.phone))}" target="_blank" rel="noopener" title="WhatsApp">WhatsApp</a>`:''}`:'<span class="kl-yok">Telefon yok</span>'}</td><td class="kc-sd">${r.sandik?`<span class="kl-sd">Sandık ${esc(r.sandik)}</span>`:'-'}</td><td class="kc-adr">${ad?esc(ad):'<span class="kl-yok">Adres yok</span>'}</td></tr>`}).join('')||'<tr><td colspan="6" class="small">Kayıt bulunamadı.</td></tr>'}</tbody></table></div></div>`;}
     function kolXlsx(){const tip=state.kolTip, hood=state.kolHood; const rows=kolRows(tip,hood).sort((a,b)=>a.name.localeCompare(b.name,'tr')); const sh=xlSheet(); const last=5;
       sh.set(1,0,`AK PARTİ KEPEZ ${tip==='genc'?'GENÇLİK KOLLARI — 30 YAŞ ALTI ÜYELER':'KADIN KOLLARI — KADIN ÜYELER'}`,XS.title); sh.merge(1,0,1,last,XS.title); sh.h(1,30);
       sh.set(2,0,`${hood} • ${rows.length} üye • Hazırlanma: ${new Date().toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short'})}`,XS.sub); sh.merge(2,0,2,last,XS.sub);
