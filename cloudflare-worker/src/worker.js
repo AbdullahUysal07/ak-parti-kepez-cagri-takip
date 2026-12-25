@@ -1808,6 +1808,13 @@ async function handle(request, env, ctx) {
     const index = { version: b.version, nameIndex: !!b.nameIndex, bdIndex: !!b.bdIndex, updatedAt: new Date().toISOString(), updatedBy: user.name, total: Number(b.total) || 0, hoods: b.hoods.map(h => ({ name: clean(h.name, 80), count: Number(h.count) || 0 })) };
     if (b.kol && typeof b.kol === 'object') { index.kol = {}; for (const t of ['genc', 'kadin']) if (b.kol[t] && typeof b.kol[t] === 'object') index.kol[t] = Object.fromEntries(Object.entries(b.kol[t]).map(([h, n]) => [clean(h, 80), Number(n) || 0])); }
     if (b.refMonths) index.refMonths = true;
+    // Haftalık yükleme farkı: listeye ilk kez giren üyeler, yükleme ayına referans adına göre eklenir
+    if (b.yeniRefs && typeof b.yeniRefs === 'object' && previous && previous.version && previous.version !== b.version) {
+      const ym = trToday().date.slice(0, 7); const key = `__ayin_uye__:${ym}`; const cur = await getJson(env, key, { refs: {}, uploads: [] });
+      for (const [k, n] of Object.entries(b.yeniRefs).slice(0, 20000)) { const kk = clean(k, 120); if (kk) cur.refs[kk] = (cur.refs[kk] || 0) + (Number(n) || 0); }
+      cur.uploads.push({ at: new Date().toISOString(), by: user.name, version: b.version, toplam: Number(b.yeniToplam) || 0 });
+      await putJson(env, key, cur);
+    }
     // Yeni üye sayıları değişti: ayın mahalle başkanı ara sonuçlarını yeniden hesaplat
     { const ym = trToday().date.slice(0, 7); await env.SUBSCRIPTIONS.delete(ayinKey(ym)); const pv = await getJson(env, ayinKey(ymShift(ym, -1)), null); if (pv && !pv.final) await env.SUBSCRIPTIONS.delete(ayinKey(ymShift(ym, -1))); }
     await putJson(env, K.memberIndex, index);
@@ -3075,9 +3082,12 @@ async function ayinHesapla(env, ym) {
   if (index) {
     const months = index.refMonths ? await getJson(env, `__members_refmonths__:${index.version}`, null) : null;
     const keysOf = u => [...new Set([u.name, u.refName].map(refKey).filter(Boolean))];
-    if (months) { for (const u of users) uyeSay.set(u.username, keysOf(u).reduce((a, k) => a + ((months[k] || {})[ym] || 0), 0)); }
+    // Öncelik: o ay içindeki haftalık AKBİS yüklemelerinde listeye ilk kez girenler; o ay hiç yükleme kaydı yoksa üyelik tarihi
+    const hafta = await getJson(env, `__ayin_uye__:${ym}`, null);
+    if (hafta && hafta.uploads && hafta.uploads.length) { for (const u of users) uyeSay.set(u.username, keysOf(u).reduce((a, k) => a + (hafta.refs[k] || 0), 0)); var uyeYontem = 'haftalik', uyeYukleme = hafta.uploads.map(x => x.at); }
+    else if (months) { for (const u of users) uyeSay.set(u.username, keysOf(u).reduce((a, k) => a + ((months[k] || {})[ym] || 0), 0)); }
   }
-  const uyeHazir = !!(index && index.refMonths);
+  const uyeHazir = !!(index && index.refMonths) || typeof uyeYontem !== 'undefined';
   // Arama kayıtları 10.000 ile sınırlı: o ayın başından eski kayıt silinmişse önceki hesaptan düşük sayma
   const oldest = logs.length ? logs[logs.length - 1].time : '';
   const truncated = logs.length >= 9990 && trIsoDay(oldest) > ym + '-01';
@@ -3089,7 +3099,7 @@ async function ayinHesapla(env, ym) {
   }).sort((a, b) => b.puan - a.puan || b.uye - a.uye || b.ziyaret - a.ziyaret || b.arama - a.arama || a.name.localeCompare(b.name, 'tr'));
   let rank = 0, last = null; list.forEach((x, i) => { if (x.puan !== last) { rank = i + 1; last = x.puan; } x.sira = x.puan ? rank : null; });
   const today = trToday().date; const final = ymShift(ym, 1) + '-10' < today; // bir sonraki ayın 10'undan sonra kesinleşir (geç yüklenen AKBİS listesi için süre)
-  const snap = { ay: ym, list, final: final && uyeHazir, computedAt: new Date().toISOString(), uyeKaynak: index ? (index.updatedAt || '') : '', uyeHazir };
+  const snap = { ay: ym, list, final: final && uyeHazir, computedAt: new Date().toISOString(), uyeKaynak: index ? (index.updatedAt || '') : '', uyeHazir, uyeYontem: typeof uyeYontem !== 'undefined' ? uyeYontem : 'tarih', uyeYukleme: typeof uyeYukleme !== 'undefined' ? uyeYukleme : [] };
   await putJson(env, ayinKey(ym), snap);
   return snap;
 }
