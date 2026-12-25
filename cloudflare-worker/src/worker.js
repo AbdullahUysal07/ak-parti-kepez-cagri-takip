@@ -3067,8 +3067,8 @@ async function zvRoute(request, env, user, path, method, url, body) {
 // =====================================================================================
 // Ayın Mahalle Başkanı: arama 1 puan, ev ziyareti 2 puan, yeni üye 10 puan (aylık, otomatik)
 // =====================================================================================
-const AYIN_PUAN = { arama: 0.5, ziyaret: 2, uye: 10 };
-const AYIN_V = 3; // puan kuralı değişince eski ara sonuçlar yeniden hesaplanır
+const AYIN_PUAN = { arama: 0.5, ziyaret: 1, uye: 10 };
+const AYIN_V = 4; // puan kuralı değişince eski ara sonuçlar yeniden hesaplanır
 // Test aşaması: yalnızca bu kullanıcılar görür
 const AYIN_USERS = ['hasan_demir', 'ilkaygunesss'];
 const ayinCan = u => !!u && (AYIN_USERS.includes(u.username) || !!u.integration);
