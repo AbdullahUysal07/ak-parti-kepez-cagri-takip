@@ -326,7 +326,7 @@ function publicUser(u) {
     title: USER_TITLES[u.username] || '',
     zv: ADMIN_USERNAMES.includes(u.username) || ['AYSE OZYURT'].includes(nobetNorm(u.name)),
     kol: kolAccess(u),
-    ayin: AYIN_USERS.includes(u.username),
+    ayin: ayinOpenFor(u.username),
     canAnalysis: true,
     mustChangePassword: u.password === DEFAULT_PASSWORD
   };
@@ -3124,7 +3124,10 @@ const AYIN_PUAN = { arama: 0.5, ziyaret: 1, uye: 10 };
 const AYIN_V = 4; // puan kuralı değişince eski ara sonuçlar yeniden hesaplanır
 // Test aşaması: yalnızca bu kullanıcılar görür
 const AYIN_USERS = ['hasan_demir', 'ilkaygunesss'];
-const ayinCan = u => !!u && (AYIN_USERS.includes(u.username) || !!u.integration);
+// 01.01.2027 (TR) itibarıyla herkese açık; öncesinde yalnızca test kullanıcıları
+const AYIN_HERKES = '2027-01-01';
+function ayinOpenFor(username) { return AYIN_USERS.includes(username) || trToday().date >= AYIN_HERKES; }
+const ayinCan = u => !!u && (ayinOpenFor(u.username) || !!u.integration);
 const ayinKey = ym => `__ayin__:${ym}`;
 const trIsoDay = iso => { const t = Date.parse(iso); return isNaN(t) ? '' : new Date(t + 3 * 3600e3).toISOString().slice(0, 10); };
 function ymShift(ym, n) { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); }

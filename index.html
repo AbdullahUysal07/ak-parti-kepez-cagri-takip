@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.31-2">
+  <meta name="app-version" content="2026.12.31-3">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -1700,7 +1700,7 @@
       const seg=hasOnce?`<div class="ay2-seg"><button type="button" class="${gecmis?'on':''}" data-ayin-tab="once">${esc(NB_MONTHS[+A.once.ay.slice(5)-1])} sonucu</button><button type="button" class="${gecmis?'':'on'}" data-ayin-tab="bu">${esc(NB_MONTHS[+bu.ay.slice(5)-1])} · canlı</button></div>`:'';
       const lider=bu&&bu.list.find(x=>x.puan>0); const me=state.user&&bu&&bu.list.find(x=>x.username===state.user.username);
       return `<section class="ay2-card" id="ayinStrip"><div class="ay2-h"><span class="ay2-ic">🏆</span><div class="ay2-t"><b>Ayın Mahalle Başkanları</b><small>${esc(AY_ADI(S.ay))} • ${gecmis?(S.final?'geçen ayın kesin sonucu, bu ay boyunca gösterilir':'geçen ayın ara sonucu, ayın 10\'unda kesinleşir'):'bu ayın canlı sıralaması, ay sonunda kesinleşir'}</small></div>${seg}<button type="button" class="ay2-link" data-ayin-open="${esc(S.ay)}">Tüm sıralama ›</button></div>
-        ${S.list.some(x=>x.puan>0)?ayinPodium(S.list):'<div class="small" style="margin:10px 0">Bu ay henüz puan yok.</div>'}<div class="ay2-foot">${gecmis&&lider?`<span>${esc(AY_ADI(bu.ay))} lideri: <b>${esc(lider.name)}</b> · ${ayP(lider.puan)} puan</span>`:''}${me?`<span>Bu ayki puanınız: <b>${ayP(me.puan)}</b>${me.sira?` · ${me.sira}. sıra`:''}</span>`:''}<span class="ay2-rule">Açıklamalı arama 0,5 · Ev ziyareti 1 · Yeni üye 10 puan</span></div></section>`;}
+        ${S.list.some(x=>x.puan>0)?ayinPodium(S.list):'<div class="small" style="margin:10px 0">Yeni ay başladı, herkes 0 puandan başlıyor. Açıklamalı aramalarınız, ev ziyaretleriniz ve yeni üyeleriniz burada puana dönüşecek.</div>'}<div class="ay2-foot">${gecmis&&lider?`<span>${esc(AY_ADI(bu.ay))} lideri: <b>${esc(lider.name)}</b> · ${ayP(lider.puan)} puan</span>`:''}${me?`<span>Bu ayki puanınız: <b>${ayP(me.puan)}</b>${me.sira?` · ${me.sira}. sıra`:''}</span>`:''}<span class="ay2-rule">Açıklamalı arama 0,5 · Ev ziyareti 1 · Yeni üye 10 puan</span></div></section>`;}
     function renderAyin(){$('countText').textContent='Ayın Mahalle Başkanı'; $('memberList').innerHTML=''; if(!ayinCanSee()){$('detail').innerHTML='<div class="admin-shell"><div class="empty">Bu bölüm henüz deneme aşamasında.</div></div>'; return;} const A=state.ayin; if(!A){$('detail').innerHTML='<div class="admin-shell"><div class="empty">Yükleniyor…</div></div>'; loadAyin(); return;}
       const now=A.bu.ay; const ay=now; const S=ay===now?A.bu:ay===A.once.ay?A.once:(state.ayinSnap&&state.ayinSnap.ay===ay?state.ayinSnap:null);
       if(!S){$('detail').innerHTML='<div class="admin-shell"><div class="empty">Yükleniyor…</div></div>'; api('/ayin?ay='+ay).then(d=>{state.ayinSnap=d.snap; renderAyin();}).catch(()=>toast('Sıralama alınamadı.')); return;}
