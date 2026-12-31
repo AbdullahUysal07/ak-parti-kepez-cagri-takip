@@ -709,7 +709,37 @@ async function yurutmeMigrate20261216(env) {
   await env.SUBSCRIPTIONS.put(FLAG, '1');
 }
 // 05.12.2026 görev değişikliği (bir kez): İlçe Teşkilat Başkanı Hüseyin İlkay Güneş; Soner Kurucan yürütmeden çıkar, yönetim kurulu üyesi; Mali ve İdari İşler boş
-async function teskilatMigrate(env) { await teskilatMigrate20261205(env); await yurutmeMigrate20261216(env); }
+async function teskilatMigrate(env) { await teskilatMigrate20261205(env); await yurutmeMigrate20261216(env); await yonetimCikis20261231(env); }
+// 31.12.2026: Soner Kurucan ve İsmail Sayan ilçe yönetiminden çıktı (bir kez): teşkilat listelerinden çıkarılır, hesapları kapatılır,
+// başkanı oldukları komisyonlar "Belirlenecek" olur, Kurumsal Hafıza "Yönetim Kurulları" kayıtları silinir (toplantı davetleri gitmez).
+const CIKIS_20261231 = [['soner_kurucan', 'SONER KURUCAN'], ['ismail_sayan', 'İSMAİL SAYAN']];
+async function yonetimCikis20261231(env) {
+  const FLAG = '__mig_yonetim_cikis_20261231__';
+  if (await env.SUBSCRIPTIONS.get(FLAG)) return;
+  const unames = new Set(CIKIS_20261231.map(x => x[0])), names = new Set(CIKIS_20261231.map(x => x[1]));
+  const hit = x => x && (unames.has(x.username) || names.has(normalizeName(x.name || x.ad || x.baskan || '')));
+  const org = await getJson(env, K.org, null);
+  if (org) {
+    for (const k of ['yurutme', 'yonetim']) if (Array.isArray(org[k])) org[k] = org[k].filter(x => !hit(x));
+    for (const u of unames) { if (org.groups) delete org.groups[u]; if (org.access) delete org.access[u]; }
+    if (Array.isArray(org.allHoods)) org.allHoods = org.allHoods.filter(u => !unames.has(u));
+    org.updatedAt = new Date().toISOString();
+    await putJson(env, K.org, org);
+  }
+  const leaders = await getJson(env, K.leaders, []);
+  const kalan = leaders.filter(l => !(l.branch === 'Yönetim Kurulu' && names.has(normalizeName(l.name))));
+  if (kalan.length !== leaders.length) await putJson(env, K.leaders, kalan);
+  const users = await getJson(env, K.users, []); const overrides = await getJson(env, K.overrides, {});
+  for (const [u] of CIKIS_20261231) if (users.some(x => x.username === u)) overrides[u] = { ...(overrides[u] || {}), disabled: true };
+  await putJson(env, K.overrides, overrides);
+  try {
+    const d = await zvLoad(env); let ch = false;
+    for (const k of d.komisyonlar || []) if (names.has(normalizeName(k.baskan || ''))) { k.baskan = 'Belirlenecek'; k.tel = ''; k.eposta = ''; ch = true; }
+    const hn = (d.hafiza || []).length; d.hafiza = (d.hafiza || []).filter(h => !(h.kategori === 'Yönetim Kurulları' && names.has(normalizeName(h.ad || ''))));
+    if (ch || d.hafiza.length !== hn) await zvSave(env, d);
+  } catch (e) {}
+  await env.SUBSCRIPTIONS.put(FLAG, '1');
+}
 async function teskilatMigrate20261205(env) {
   const FLAG = '__mig_teskilat_20261205__';
   if (await env.SUBSCRIPTIONS.get(FLAG)) return;
