@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.31-1">
+  <meta name="app-version" content="2026.12.31-2">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -3240,8 +3240,8 @@
     async function loadSettings(){try{const d=await api('/settings'); state.settings=d.settings||{};}catch(e){state.settings=state.settings||{};}}
     function sandikReminderAdmin(){if(!isAdmin())return ''; const r=(state.settings&&state.settings.sandikReminder)||{}; return `<div class="nudge-admin"><div><b>Mahalle başkanlarına hatırlatma</b><span class="small">${r.on?`Açık • en fazla ${r.everyDays||3} günde bir, kurulu tamamlanana kadar`:'Kapalı'}</span></div><div class="nudge-btns"><select id="nudgeEvery">${[2,3,5,7].map(d=>`<option value="${d}" ${(r.everyDays||3)===d?'selected':''}>${d} günde bir</option>`).join('')}</select><button type="button" class="${r.on?'secondary':''}" id="nudgeToggle">${r.on?'Kapat':'Aç'}</button>${r.on?'<button type="button" class="secondary" id="nudgePush">Bir defalık bildirim gönder</button>':''}</div></div>`;}
     function bindSandikReminderAdmin(){const t=$('nudgeToggle'); if(!t)return; const save=async(on,notify)=>{try{const d=await api('/settings',{method:'PUT',json:{sandikReminder:{on,everyDays:Number($('nudgeEvery').value)},notify}}); state.settings=d.settings; renderSandik(); toast(notify?(d.notified&&d.notified.sent!=null?`Bildirim ${d.notified.sent} cihaza gönderildi.`:'Bildirim gönderildi.'):on?'Hatırlatma açıldı.':'Hatırlatma kapatıldı.');}catch(e){toast(e.status===404||e.message==='not_found'?'Sunucu güncellemesi gerekiyor.':'Kaydedilemedi.');}}; t.onclick=()=>save(!((state.settings.sandikReminder||{}).on),false); $('nudgeEvery').onchange=()=>{if((state.settings.sandikReminder||{}).on)save(true,false);}; const pb=$('nudgePush'); if(pb)pb.onclick=()=>{if(confirm('Tüm mahalle başkanlarına bir defalık sandık kurulu bildirimi gönderilsin mi?'))save(true,true);};}
-    // ---- Yeni yıl tebrik penceresi (31.12.2026–07.01.2027, kişiye özel, bir kez; bildirimden gelince tekrar açılır)
-    function nyActive(){const d=new Date(Date.now()+3*3600e3).toISOString().slice(0,10);return d>='2026-12-31'&&d<='2027-01-07';}
+    // ---- Yeni yıl tebrik penceresi (yalnızca 31.12.2026 TR 00:00'a kadar, kişiye özel, bir kez; bildirimden gelince tekrar açılır)
+    function nyActive(){const d=new Date(Date.now()+3*3600e3).toISOString().slice(0,10);return d==='2026-12-31';}
     function nyName(n){return String(n||'').trim().toLocaleLowerCase('tr-TR').split(/\s+/).map(w=>w.charAt(0).toLocaleUpperCase('tr-TR')+w.slice(1)).join(' ');}
     function newYearPopup(force){
       if(!state.user||!nyActive()||document.querySelector('.ny-pop'))return;
