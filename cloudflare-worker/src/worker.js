@@ -963,7 +963,8 @@ async function nobetQrCode(env) { let c = await env.SUBSCRIPTIONS.get(NOBET_QR_K
 // ---- Salı vefa günü: mahalle ziyareti girildikçe herkese motive edici bildirim (en fazla 30 dakikada bir) ----
 const VEFA_GAP_MS = 10 * 60 * 1000;
 const isTuesdayTR = () => new Date(Date.now() + 3 * 3600e3).getUTCDay() === 2;
-// 31.12.2026 TR 20:00: herkese kişiye özel yeni yıl bildirimi (bir kez). Bildirime dokununca yeni yıl penceresi açılır.
+let nyPushDone = false;
+// 31.12.2026: güncellemeden sonraki ilk istekte herkese kişiye özel yeni yıl bildirimi (bir kez). Bildirime dokununca yeni yıl penceresi açılır.
 async function newYearPush(env) {
   if (trToday().date !== '2026-12-31') return;
   const FLAG = '__ny2027_push__';
@@ -1292,6 +1293,7 @@ async function handle(request, env, ctx) {
   const method = request.method;
   const body = async () => { try { return await request.json(); } catch (e) { return {}; } };
 
+  if (!nyPushDone && ctx && trToday().date === '2026-12-31') { nyPushDone = true; ctx.waitUntil(newYearPush(env).catch(() => {})); }
   if (path === '/health') return json({ ok: true });
   // Kısa kurulum bağlantısı: WhatsApp mesajlarında uzun site adresi yerine kullanılır
   if (path === '/kur' || path === '/k') return Response.redirect('https://abdullahuysal07.github.io/ak-parti-kepez-cagri-takip/kurulum.html', 302);
