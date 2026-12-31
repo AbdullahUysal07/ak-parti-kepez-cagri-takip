@@ -963,6 +963,27 @@ async function nobetQrCode(env) { let c = await env.SUBSCRIPTIONS.get(NOBET_QR_K
 // ---- Salı vefa günü: mahalle ziyareti girildikçe herkese motive edici bildirim (en fazla 30 dakikada bir) ----
 const VEFA_GAP_MS = 10 * 60 * 1000;
 const isTuesdayTR = () => new Date(Date.now() + 3 * 3600e3).getUTCDay() === 2;
+// 31.12.2026 TR 20:00: herkese kişiye özel yeni yıl bildirimi (bir kez). Bildirime dokununca yeni yıl penceresi açılır.
+async function newYearPush(env) {
+  if (trToday().date !== '2026-12-31') return;
+  const FLAG = '__ny2027_push__';
+  if (await env.SUBSCRIPTIONS.get(FLAG)) return;
+  await env.SUBSCRIPTIONS.put(FLAG, new Date().toISOString());
+  const users = new Map((await loadUsers(env)).filter(u => !u.disabled).map(u => [u.username, u]));
+  const nice = n => String(n || '').trim().toLocaleLowerCase('tr-TR').split(/\s+/).map(w => w.charAt(0).toLocaleUpperCase('tr-TR') + w.slice(1)).join(' ');
+  let sent = 0;
+  await forEachSubscription(env, async (name, saved) => {
+    const u = saved.username && users.get(saved.username); if (!u) return;
+    const item = { title: `🎉 Hayırlı Yıllar, Sayın ${nice(u.name)}`, body: "2027'nin size ve ailenize huzur, sağlık ve bereket; teşkilatımıza birlik ve güç getirmesini diliyoruz. AK Parti Kepez İlçe Başkanlığı", url: './?yeniyil=1', sentAt: new Date().toISOString() };
+    const box = (await getJson(env, inboxKey(name), [])).filter(x => Date.now() - Date.parse(x.sentAt) < 864e5);
+    box.push(item);
+    await env.SUBSCRIPTIONS.put(inboxKey(name), JSON.stringify(box.slice(-10)), { expirationTtl: 86400 * 2 });
+    let res; try { res = await sendPush(env, saved.subscription); } catch (e) { return; }
+    if (res.ok) sent++;
+    else if (res.status === 404 || res.status === 410) { await env.SUBSCRIPTIONS.delete(name); await env.SUBSCRIPTIONS.delete(inboxKey(name)); }
+  });
+  await env.SUBSCRIPTIONS.put(FLAG, JSON.stringify({ at: new Date().toISOString(), sent }));
+}
 async function pushToAll(env, payload) {
   const item = { title: clean(payload.title, 120), body: clean(payload.body, 400), url: payload.url || './', sentAt: new Date().toISOString() };
   let sent = 0;
@@ -1251,7 +1272,7 @@ async function usageReport(env) {
 export default {
   async scheduled(event, env, ctx) {
     if (event.cron === '0 7 * * *') { ctx.waitUntil(birthdayPush(env).catch(() => {})); ctx.waitUntil(nobetMorning(env).catch(() => {})); ctx.waitUntil(ayinCron(env).catch(() => {})); }
-    else if (event.cron === '0 17 * * *') { ctx.waitUntil(nobetReminder(env).catch(() => {})); ctx.waitUntil(zvAutoMail(env).catch(() => {})); }
+    else if (event.cron === '0 17 * * *') { ctx.waitUntil(nobetReminder(env).catch(() => {})); ctx.waitUntil(zvAutoMail(env).catch(() => {})); ctx.waitUntil(newYearPush(env).catch(() => {})); }
     else if (event.cron === '45 23 * * *') ctx.waitUntil(makeBackup(env, 'otomatik', 'Gece yedeği').catch(() => {}));
     else ctx.waitUntil(vefaScheduled(env).catch(() => {}));
   },
