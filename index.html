@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="2026.12.25-11">
+  <meta name="app-version" content="2026.12.31-1">
   <meta name="apple-mobile-web-app-title" content="Kepez Çağrı">
   <meta name="application-name" content="Kepez Çağrı">
   <meta name="theme-color" content="#123c7c">
@@ -865,6 +865,26 @@
     .ann-opts select{min-height:38px;max-width:100%}
     .popup-tag{background:#fee2e2;color:#b91c1c;border-radius:999px;padding:1px 8px;font-weight:700;font-size:.75rem}
     body.popup-open{overflow:hidden}
+    .ny-pop{position:fixed;inset:0;z-index:10001;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at 50% 30%,#123a8a 0%,#071a45 55%,#030b22 100%);animation:apFade .4s ease;overflow:hidden}
+    .ny-pop canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+    .ny-box{position:relative;width:min(460px,100%);max-height:calc(100vh - 32px);overflow:auto;text-align:center;color:#fff;padding:26px 22px 22px;border-radius:24px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);box-shadow:0 30px 80px rgba(0,0,0,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:nyIn .9s cubic-bezier(.2,.9,.3,1.2) both}
+    .ny-logo{width:74px;height:74px;border-radius:20px;background:#fff;padding:8px;box-shadow:0 0 0 6px rgba(245,164,0,.25),0 0 40px rgba(245,164,0,.55);animation:nyGlow 2.4s ease-in-out infinite}
+    .ny-kicker{margin-top:14px;font-size:.78rem;letter-spacing:.22em;font-weight:700;color:#ffd27a}
+    .ny-year{font-size:clamp(3.4rem,17vw,5.2rem);font-weight:900;line-height:1;margin:4px 0 6px;background:linear-gradient(100deg,#ffb300 0%,#fff3c4 30%,#ffb300 50%,#ff8a00 70%,#fff3c4 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:nyShine 3.5s linear infinite,nyPop 1s .3s cubic-bezier(.2,.9,.3,1.4) both;filter:drop-shadow(0 6px 18px rgba(255,160,0,.35))}
+    .ny-name{font-size:1.15rem;font-weight:800;margin:6px 0 12px;animation:nyUp .7s .7s both}
+    .ny-msg p{margin:0 0 10px;line-height:1.55;font-size:.95rem;color:#e7eeff;animation:nyUp .7s both}
+    .ny-msg p:nth-child(1){animation-delay:1s}.ny-msg p:nth-child(2){animation-delay:1.35s}.ny-msg p:nth-child(3){animation-delay:1.7s}
+    .ny-tags{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:6px 0 16px;animation:nyUp .7s 2s both}
+    .ny-tags span{background:rgba(245,164,0,.16);border:1px solid rgba(245,164,0,.5);color:#ffd27a;border-radius:99px;padding:5px 12px;font-weight:700;font-size:.82rem}
+    .ny-sign{font-size:.82rem;color:#b9c7ec;margin-bottom:16px;animation:nyUp .7s 2.2s both}
+    .ny-btn{border:0;border-radius:14px;padding:13px 22px;font-weight:800;font-size:1rem;color:#fff;background:linear-gradient(135deg,#f5a400,#ff7a00);box-shadow:0 10px 26px rgba(255,140,0,.4);cursor:pointer;animation:nyUp .7s 2.4s both}
+    .ny-x{position:absolute;top:10px;right:12px;background:none;border:0;color:#cfd8f5;font-size:1.4rem;cursor:pointer}
+    @keyframes nyIn{from{opacity:0;transform:translateY(30px) scale(.92)}to{opacity:1;transform:none}}
+    @keyframes nyPop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+    @keyframes nyUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+    @keyframes nyShine{to{background-position:-250% 0}}
+    @keyframes nyGlow{50%{box-shadow:0 0 0 10px rgba(245,164,0,.12),0 0 60px rgba(245,164,0,.8)}}
+    @media (prefers-reduced-motion:reduce){.ny-box,.ny-year,.ny-name,.ny-msg p,.ny-tags,.ny-sign,.ny-btn,.ny-logo{animation:none!important}}
     .ann-popup{position:fixed;inset:0;z-index:10000;background:rgba(2,6,23,.72);display:grid;place-items:center;padding:16px;animation:apFade .25s ease}
     @keyframes apFade{from{opacity:0}to{opacity:1}}
     @keyframes apPop{from{transform:translateY(16px) scale(.97);opacity:0}to{transform:none;opacity:1}}
@@ -3208,7 +3228,7 @@
     // ---------------- sandık kurulu hatırlatması (yalnız mahalle başkanları, nazik ve seyrek)
     function sandikNudgeOn(){const r=state.settings&&state.settings.sandikReminder; return !!(r&&r.on&&state.user&&state.user.group==='mahalle'&&!isAdmin()&&!state.user.allHoods);}
     function sandikStrip(){const p=state.sandikProg; if(!sandikNudgeOn()||!p||!p.total||p.done>=p.total)return ''; const pct=Math.round(p.done/p.total*100); return `<button type="button" class="sandik-strip" data-go-sandik><span class="ss-ic">🗳️</span><span class="ss-txt"><b>Sandık kurulları</b><span>${p.done} / ${p.total} sandık tamam</span><i class="ss-bar"><i style="width:${pct}%"></i></i></span><span class="ss-go">Devam et ›</span></button>`;}
-    async function sandikNudge(){if(!sandikNudgeOn())return; const p=await sandikProgress(); if(!p||!p.total)return; state.sandikProg=p; if(state.mode==='home')renderHome(); if(p.done>=p.total||document.querySelector('.ann-popup'))return;
+    async function sandikNudge(){if(!sandikNudgeOn())return; const p=await sandikProgress(); if(!p||!p.total)return; state.sandikProg=p; if(state.mode==='home')renderHome(); if(p.done>=p.total||document.querySelector('.ann-popup,.ny-pop'))return;
       const key='sandikNudge:'+state.user.username; let st={}; try{st=JSON.parse(localStorage.getItem(key)||'{}');}catch(e){} const every=((state.settings.sandikReminder||{}).everyDays||3)*864e5; if(st.at&&Date.now()-st.at<every)return;
       const first=!st.at, better=st.done!=null&&p.done>st.done; const left=p.total-p.done; const pct=Math.round(p.done/p.total*100);
       const title=first?'Mahallenizin sandık kurullarını birlikte oluşturalım':better?'Teşekkürler, güzel ilerliyorsunuz! 👏':'Sandık kurullarınız nasıl gidiyor?';
@@ -3220,7 +3240,37 @@
     async function loadSettings(){try{const d=await api('/settings'); state.settings=d.settings||{};}catch(e){state.settings=state.settings||{};}}
     function sandikReminderAdmin(){if(!isAdmin())return ''; const r=(state.settings&&state.settings.sandikReminder)||{}; return `<div class="nudge-admin"><div><b>Mahalle başkanlarına hatırlatma</b><span class="small">${r.on?`Açık • en fazla ${r.everyDays||3} günde bir, kurulu tamamlanana kadar`:'Kapalı'}</span></div><div class="nudge-btns"><select id="nudgeEvery">${[2,3,5,7].map(d=>`<option value="${d}" ${(r.everyDays||3)===d?'selected':''}>${d} günde bir</option>`).join('')}</select><button type="button" class="${r.on?'secondary':''}" id="nudgeToggle">${r.on?'Kapat':'Aç'}</button>${r.on?'<button type="button" class="secondary" id="nudgePush">Bir defalık bildirim gönder</button>':''}</div></div>`;}
     function bindSandikReminderAdmin(){const t=$('nudgeToggle'); if(!t)return; const save=async(on,notify)=>{try{const d=await api('/settings',{method:'PUT',json:{sandikReminder:{on,everyDays:Number($('nudgeEvery').value)},notify}}); state.settings=d.settings; renderSandik(); toast(notify?(d.notified&&d.notified.sent!=null?`Bildirim ${d.notified.sent} cihaza gönderildi.`:'Bildirim gönderildi.'):on?'Hatırlatma açıldı.':'Hatırlatma kapatıldı.');}catch(e){toast(e.status===404||e.message==='not_found'?'Sunucu güncellemesi gerekiyor.':'Kaydedilemedi.');}}; t.onclick=()=>save(!((state.settings.sandikReminder||{}).on),false); $('nudgeEvery').onchange=()=>{if((state.settings.sandikReminder||{}).on)save(true,false);}; const pb=$('nudgePush'); if(pb)pb.onclick=()=>{if(confirm('Tüm mahalle başkanlarına bir defalık sandık kurulu bildirimi gönderilsin mi?'))save(true,true);};}
-    async function maybeShowPopup(){if(!state.user||document.querySelector('.ann-popup'))return; const ack=popupAck(); const a=state.announcements.find(x=>x.popup&&ack[x.id]!=='done'&&!sessionStorage.getItem('popupLater:'+x.id)); if(!a)return;
+    // ---- Yeni yıl tebrik penceresi (31.12.2026–07.01.2027, kişiye özel, bir kez; bildirimden gelince tekrar açılır)
+    function nyActive(){const d=new Date(Date.now()+3*3600e3).toISOString().slice(0,10);return d>='2026-12-31'&&d<='2027-01-07';}
+    function nyName(n){return String(n||'').trim().toLocaleLowerCase('tr-TR').split(/\s+/).map(w=>w.charAt(0).toLocaleUpperCase('tr-TR')+w.slice(1)).join(' ');}
+    function newYearPopup(force){
+      if(!state.user||!nyActive()||document.querySelector('.ny-pop'))return;
+      const key='ny2027:'+state.user.username; let seen=false; try{seen=!!localStorage.getItem(key);}catch(e){}
+      if(seen&&!force)return;
+      const ov=document.createElement('div'); ov.className='ny-pop'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); ov.setAttribute('aria-label','Yeni yıl tebriği');
+      ov.innerHTML=`<canvas></canvas><div class="ny-box"><button class="ny-x" aria-label="Kapat" data-ny-close>×</button><img class="ny-logo" src="assets/logo.png" alt="AK Parti Kepez"><div class="ny-kicker">HAYIRLI YILLAR</div><div class="ny-year">2027</div><div class="ny-name">Sayın ${esc(nyName(state.user.name))},</div><div class="ny-msg"><p>Yeni yılın size, ailenize ve sevdiklerinize <b>huzur</b>, <b>sağlık</b> ve <b>bereket</b> getirmesini yürekten diliyoruz.</p><p>2026'da kapı kapı, mahalle mahalle omuz omuza verdiğiniz emek için teşekkür ederiz. Gücümüz birliğimizden, birliğimiz gönül bağımızdan geliyor.</p><p>2027'de de aynı inanç ve dava şuuruyla, <b>tek yürek</b> olarak Kepez'imize hizmet etmeye devam edeceğiz.</p></div><div class="ny-tags"><span>🕊️ Huzur</span><span>🌾 Bereket</span><span>🤝 Birlik</span></div><div class="ny-sign">AK Parti Kepez İlçe Başkanlığı</div><button class="ny-btn" data-ny-close>Hayırlı Yıllar 🎉</button></div>`;
+      document.body.appendChild(ov); document.body.classList.add('popup-open');
+      try{localStorage.setItem(key,'1');}catch(e){}
+      const cv=ov.querySelector('canvas'), cx=cv.getContext('2d'); let W=0,H=0,raf=0,alive=true; const dpr=Math.min(2,window.devicePixelRatio||1);
+      const fit=()=>{W=ov.clientWidth;H=ov.clientHeight;cv.width=W*dpr;cv.height=H*dpr;cx.setTransform(dpr,0,0,dpr,0,0);}; fit(); window.addEventListener('resize',fit);
+      const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const cols=['#ffb300','#ff7a00','#ffd27a','#ffffff','#4f8cff','#9cc2ff'];
+      const P=[], C=[], stars=Array.from({length:70},()=>({x:Math.random(),y:Math.random()*.7,r:Math.random()*1.3+.3,t:Math.random()*6}));
+      const burst=(x,y)=>{const c=cols[Math.random()*cols.length|0],n=calm?24:60;for(let i=0;i<n;i++){const a=Math.PI*2*i/n,s=1.5+Math.random()*3.2;P.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:1,c});}};
+      const confetti=n=>{for(let i=0;i<n;i++)C.push({x:Math.random()*W,y:-20-Math.random()*H*.6,vy:1.2+Math.random()*2,vx:-.6+Math.random()*1.2,r:Math.random()*6.28,vr:-.15+Math.random()*.3,w:6+Math.random()*6,c:cols[Math.random()*cols.length|0]});};
+      confetti(calm?30:110); let next=0, t0=performance.now();
+      const loop=t=>{if(!alive)return; cx.clearRect(0,0,W,H);
+        for(const s of stars){cx.globalAlpha=.35+.35*Math.sin(t/700+s.t);cx.fillStyle='#fff';cx.beginPath();cx.arc(s.x*W,s.y*H,s.r,0,6.28);cx.fill();}
+        if(t>next&&t-t0<(calm?4000:60000)){burst(W*(.15+Math.random()*.7),H*(.12+Math.random()*.35));next=t+(calm?1400:650+Math.random()*700);}
+        for(let i=P.length-1;i>=0;i--){const p=P[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.045;p.vx*=.985;p.l-=.012;if(p.l<=0){P.splice(i,1);continue;}cx.globalAlpha=p.l;cx.fillStyle=p.c;cx.beginPath();cx.arc(p.x,p.y,2.2,0,6.28);cx.fill();}
+        for(const c of C){c.y+=c.vy;c.x+=c.vx+Math.sin(t/500+c.r)*.4;c.r+=c.vr;if(c.y>H+20&&t-t0<12000){c.y=-20;c.x=Math.random()*W;}cx.globalAlpha=.9;cx.save();cx.translate(c.x,c.y);cx.rotate(c.r);cx.fillStyle=c.c;cx.fillRect(-c.w/2,-c.w/4,c.w,c.w/2);cx.restore();}
+        cx.globalAlpha=1; raf=requestAnimationFrame(loop);};
+      raf=requestAnimationFrame(loop);
+      const close=()=>{alive=false;cancelAnimationFrame(raf);window.removeEventListener('resize',fit);ov.remove();if(!document.querySelector('.ann-popup'))document.body.classList.remove('popup-open');maybeShowPopup();};
+      ov.querySelectorAll('[data-ny-close]').forEach(b=>b.addEventListener('click',close));
+      document.addEventListener('keydown',function k(e){if(e.key==='Escape'&&document.body.contains(ov)){close();document.removeEventListener('keydown',k);}});
+    }
+    async function maybeShowPopup(){if(!state.user||document.querySelector('.ann-popup')||document.querySelector('.ny-pop'))return; const ack=popupAck(); const a=state.announcements.find(x=>x.popup&&ack[x.id]!=='done'&&!sessionStorage.getItem('popupLater:'+x.id)); if(!a)return;
       let prog=null; if(a.action==='sandik'){prog=await sandikProgress(); if(prog&&prog.total&&prog.done>=prog.total){setPopupAck(a.id,'done'); return;}}
       const pct=prog&&prog.total?Math.round(prog.done/prog.total*100):0; const lines=String(a.body||'').split('\n'); const title=lines[0].replace(/[*_#]/g,'').trim(); const rest=lines.slice(1).join('\n').trim();
       const ov=document.createElement('div'); ov.className='ann-popup'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true');
@@ -3253,7 +3303,7 @@
       document.body.classList.toggle('no-logs',!isAdmin()); updateDrawer(); $('adminNavBtn').hidden=!isAdmin(); $('analysisNavBtn').hidden=!canUseAnalysis(); $('exportBtn').hidden=!isAdmin();
       fillNeighborhoods(); setMode(state.mode||'home'); openFromLink(); setTimeout(nbProcessImza,300);
       if(user.mustChangePassword)openPasswordModal(true);
-      syncPushSubscription(); pingActivity(true); setTimeout(()=>{loadSettings().then(()=>sandikNudge());},1800); void Promise.allSettled([loadDirectory(),loadDmIndex().then(dmPoll),loadStories(),loadOrg(),loadLeaders(),flushQueuedLogs(),loadAnnouncements(),loadLogs(),loadLocations(),loadRequests(),loadUsers(),loadNobet()]).then(()=>{if(state.user){renderNotice(); render();}});
+      syncPushSubscription(); pingActivity(true); setTimeout(()=>{loadSettings().then(()=>sandikNudge());},1800); setTimeout(()=>newYearPopup(new URLSearchParams(location.search).has('yeniyil')),700); void Promise.allSettled([loadDirectory(),loadDmIndex().then(dmPoll),loadStories(),loadOrg(),loadLeaders(),flushQueuedLogs(),loadAnnouncements(),loadLogs(),loadLocations(),loadRequests(),loadUsers(),loadNobet()]).then(()=>{if(state.user){renderNotice(); render();}});
     }
     async function login(username,password,remember){const data=await api('/auth/login',{method:'POST',json:{username,password}}); localStorage.removeItem(legacyLoginKey); await startSession(data.token,data.user,remember);}
     function logout(){cacheClear(); syncAppBadge(0); localStorage.removeItem(tokenKey); sessionStorage.removeItem(tokenKey); localStorage.removeItem(legacyLoginKey); if(state.locationWatch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(state.locationWatch); state.locationWatch=null; Object.assign(state,{members:[],memberById:new Map(),mine:[],mineLoaded:false,leaders:[],users:[],logs:[],requests:[],user:null,token:'',selected:null}); memberLogs.clear(); document.body.classList.add('locked'); closeDrawer(); $('usernameInput').value=''; $('passwordInput').value=''; showLoginMessage(''); $('adminNavBtn').hidden=true; $('analysisNavBtn').hidden=true; $('zvNavBtn').hidden=true; state.zv=null; $('ayinNavBtn').hidden=true; $('kolGencBtn').hidden=true; $('kolKadinBtn').hidden=true; state.kol=null; state.ayin=null; $('exportBtn').hidden=true; $('detail').innerHTML='<div class="empty">Giriş yapınca üyeler açılacak.</div>'; $('memberList').innerHTML='<div class="empty">Üye listesi giriş sonrası yüklenir.</div>'; $('logs').innerHTML='<div class="empty">Loglar girişten sonra görünür.</div>';}
